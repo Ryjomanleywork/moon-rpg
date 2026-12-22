@@ -2,6 +2,7 @@ extends Node3D
 ## Orbit the center of the moon. The child camera retains the original framing.
 
 const TURN_SPEED := 105.0  # Degrees per second.
+const ORBIT_BUTTONS := MOUSE_BUTTON_MASK_MIDDLE | MOUSE_BUTTON_MASK_RIGHT
 const DRAG_SPEED := 0.25  # Degrees per pixel.
 const MIN_TILT := 20.0
 const MAX_TILT := 72.0
@@ -28,9 +29,9 @@ func _process(delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
-		var middle := bool(event.button_mask & MOUSE_BUTTON_MASK_MIDDLE)
+		var orbit_drag := bool(event.button_mask & ORBIT_BUTTONS)
 		var option_drag: bool = event.alt_pressed and bool(event.button_mask & MOUSE_BUTTON_MASK_LEFT)
-		if not (middle or option_drag):
+		if not (orbit_drag or option_drag):
 			return
 		rotation.y = wrapf(rotation.y - deg_to_rad(event.relative.x * DRAG_SPEED), -PI, PI)
 		var tilt := -camera.rotation_degrees.x - rotation_degrees.x

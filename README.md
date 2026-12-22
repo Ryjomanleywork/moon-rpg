@@ -11,7 +11,7 @@ Open `project.godot` in Godot and press **F5**. The camera orbits the center of 
 | Control | Action |
 | --- | --- |
 | Q / E | Turn left / right |
-| Middle mouse drag | Drag sideways to turn or vertically to tilt |
+| Right or middle mouse drag | Drag sideways to turn or vertically to tilt |
 | Option + left drag on Mac | Turn and tilt with a trackpad |
 | Mouse wheel or two-finger scroll | Zoom in and out |
 
