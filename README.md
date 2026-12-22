@@ -4,9 +4,17 @@ A low-poly space RPG prototype in Godot 4.7.2.
 
 ![The first colonist in the lunar test scene](docs/colonist-on-moon.png)
 
+## Step 1.4.4 · Rock collision and pathfinding
+
+Open `project.godot` in Godot and press **F5**. Tilt the camera to look down from above and click visible ground beyond a boulder. The colonist walks around it to reach the spot you chose. Clicking the rock itself selects the nearest accessible edge.
+
+With **WASD**, walk straight into a rock to stop, or approach at an angle to slide along its side. Pressing a movement key cancels the entire click route.
+
+The three rocks share the same collision and routing rules. At scene startup, the game projects their meshes onto the ground and leaves room for the colonist around each outline. It connects corners with clear lines of sight for A* pathfinding. Movement stays continuous and tile-free.
+
 ## Step 1.4.3 · Walking animation
 
-Open `project.godot` in Godot and press **F5**. Zoom in and walk across the screen with **A** or **D**. Try clicking a destination, then steering with **WASD** mid-stride. Both controls share the same walk cycle. When movement stops, the colonist returns to the original standing pose.
+Zoom in and walk across the screen with **A** or **D**. Try clicking a destination, then steering with **WASD** mid-stride. Both controls share the same walk cycle. When movement stops, the colonist returns to the original standing pose.
 
 The [Blender source](art/colonist.blend) contains a 16-bone rig and one action, `Walk-loop`. Two steps cover two world units in 40 frames at 60 fps. Godot imports the action as `Walk` and the standing pose as `RESET`.
 
@@ -15,8 +23,6 @@ The [Blender source](art/colonist.blend) contains a 16-bone rig and one action, 
 **Left-click the ground** to move to that spot at the usual WASD speed. Click again to change course. You can turn or zoom the camera on the way.
 
 Press any **WASD** key to cancel the destination and steer immediately. Releasing the key stops the colonist where they are.
-
-The colonist travels in a straight line over the terrain and can still pass through rocks.
 
 ## Step 1.4.1 · Free WASD movement
 

@@ -1,6 +1,8 @@
 extends Node3D
 ## Move to a clicked point on the moon or steer directly with WASD.
 
+const Boulder := preload("res://moon/boulder.gd")
+const RockNavigation := preload("res://moon/rock_navigation.gd")
 const SPEED := 3.0  # World units per second.
 const STRIDE_LENGTH := 2.0  # Two steps per loop, measured in world units.
 const TURN_RATE := deg_to_rad(900.0)
@@ -10,8 +12,9 @@ const BOOT_INSET := 0.018  # Rest the soles just below the terrain at the pivot.
 const EDGE_MARGIN := 0.5  # Keep the colonist's boots inside the terrain.
 const LIMIT := preload("res://moon/surface.gd").HALF_SIZE - EDGE_MARGIN
 
-var _destination: Vector2
-var _has_destination := false
+var _navigation := RockNavigation.new()
+var _click_mesh := TriangleMesh.new()
+var _route := PackedVector2Array()
 
 @onready var _player: Node3D = $Colonist
 @onready var _animation: AnimationPlayer = $Colonist/AnimationPlayer
@@ -21,6 +24,16 @@ var _has_destination := false
 
 
 func _ready() -> void:
+	# Pick the visible surface of each rock instead of the ground behind it.
+	var faces: PackedVector3Array = $Surface.mesh.get_faces()
+	for child in get_children():
+		if child is Boulder:
+			var rock_faces: PackedVector3Array = child.transform * child.mesh.get_faces()
+			_navigation.add_rock(rock_faces)
+			faces.append_array(rock_faces)
+	_navigation.build()
+	_click_mesh.create_from_faces(faces)
+
 	# Use this frame's camera yaw, even while turning and walking together.
 	process_priority = _rig.process_priority + 1
 	_animation.process_priority = process_priority + 1
@@ -33,7 +46,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Even a tap between frames cancels the trip.
 	if event is InputEventKey and event.pressed:
 		if event.physical_keycode in [KEY_W, KEY_A, KEY_S, KEY_D]:
-			_has_destination = false
+			_route.clear()
 		return
 	if not event is InputEventMouseButton or not event.pressed:
 		return
@@ -46,11 +59,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	var camera := get_viewport().get_camera_3d()
 	var origin := to_local(camera.project_ray_origin(event.position))
 	var ray := global_basis.inverse() * camera.project_ray_normal(event.position)
-	var hit := _ground.intersect_ray(origin, ray)
+	var hit := _click_mesh.intersect_ray(origin, ray)
 	if hit.is_empty():
 		return
-	_destination = Vector2(hit.position.x, hit.position.z).clampf(-LIMIT, LIMIT)
-	_has_destination = true
+	var goal := Vector2(hit.position.x, hit.position.z).clampf(-LIMIT, LIMIT)
+	_route = _navigation.path(Vector2(_player.position.x, _player.position.z), goal)
 	get_viewport().set_input_as_handled()
 
 
@@ -60,27 +73,43 @@ func _process(delta: float) -> void:
 	var input := Vector2(x, z)
 	var current := Vector2(_player.position.x, _player.position.z)
 	var next_point := current
-	var direction := Vector2.ZERO
+	var distance := SPEED * delta
 	if input != Vector2.ZERO:
-		_has_destination = false
-		direction = input.normalized().rotated(-_rig.rotation.y)
-		next_point = (current + direction * SPEED * delta).clampf(-LIMIT, LIMIT)
-	elif _has_destination:
-		direction = _destination - current
-		next_point = current.move_toward(_destination, SPEED * delta)
-		_has_destination = next_point != _destination
+		_route.clear()
+		var direction := input.normalized().rotated(-_rig.rotation.y)
+		next_point = _navigation.slide(current, direction * distance).clampf(-LIMIT, LIMIT)
+	elif not _route.is_empty():
+		next_point = _follow_route(current, distance)
 
-	if direction != Vector2.ZERO:
+	var motion := next_point - current
+	var moving := not motion.is_zero_approx()
+	if moving:
 		_place_player(next_point)
-		_facing = atan2(direction.x, direction.y) + MODEL_YAW
+		_facing = atan2(motion.x, motion.y) + MODEL_YAW
 
-	_update_walk(next_point != current)
+	# Slow the stride to match the part of the input that slides along a face.
+	_animation.speed_scale = 1.0
+	if moving and input != Vector2.ZERO:
+		_animation.speed_scale = minf(motion.length() / distance, 1.0)
+	_update_walk(moving)
 	var yaw := rotate_toward(_player.rotation.y, _facing, TURN_RATE * delta)
 	_player.rotation.y = wrapf(yaw, -PI, PI)
 	# Keep the player centered horizontally and soften height changes at crater rims.
 	_rig.position.x = _player.position.x
 	_rig.position.z = _player.position.z
 	_rig.position.y = lerpf(_rig.position.y, _player.position.y, 1.0 - exp(-12.0 * delta))
+
+
+func _follow_route(point: Vector2, remaining: float) -> Vector2:
+	# Carry unused distance around corners so short segments don't slow the walk.
+	while not _route.is_empty():
+		var distance := point.distance_to(_route[0])
+		if distance > remaining:
+			return point.move_toward(_route[0], remaining)
+		remaining -= distance
+		point = _route[0]
+		_route.remove_at(0)
+	return point
 
 
 func _update_walk(moving: bool) -> void:
