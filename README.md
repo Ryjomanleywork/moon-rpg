@@ -4,13 +4,19 @@ A low-poly space RPG prototype in Godot 4.7.2.
 
 ![The first colonist in the lunar test scene](docs/colonist-on-moon.png)
 
+## Step 1.4.3 · Walking animation
+
+Open `project.godot` in Godot and press **F5**. Zoom in and walk across the screen with **A** or **D**. Try clicking a destination, then steering with **WASD** mid-stride. Both controls share the same walk cycle. When movement stops, the colonist returns to the original standing pose.
+
+The [Blender source](art/colonist.blend) contains a 16-bone rig and one action, `Walk-loop`. Two steps cover two world units in 40 frames at 60 fps. Godot imports the action as `Walk` and the standing pose as `RESET`.
+
 ## Step 1.4.2 · Click to move
 
-Open `project.godot` in Godot and press **F5**. **Left-click the ground** to move to that spot at the usual WASD speed. Click again to change course. You can turn or zoom the camera on the way.
+**Left-click the ground** to move to that spot at the usual WASD speed. Click again to change course. You can turn or zoom the camera on the way.
 
 Press any **WASD** key to cancel the destination and steer immediately. Releasing the key stops the colonist where they are.
 
-The colonist travels in a straight line over the terrain. Rocks are still passable and the pose is static.
+The colonist travels in a straight line over the terrain and can still pass through rocks.
 
 ## Step 1.4.1 · Free WASD movement
 

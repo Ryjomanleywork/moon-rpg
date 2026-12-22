@@ -2,6 +2,7 @@ extends Node3D
 ## Move to a clicked point on the moon or steer directly with WASD.
 
 const SPEED := 3.0  # World units per second.
+const STRIDE_LENGTH := 2.0  # Two steps per loop, measured in world units.
 const TURN_RATE := deg_to_rad(900.0)
 # In the relaxed Blender pose the torso faces 26 degrees left of local +Z.
 const MODEL_YAW := deg_to_rad(26.0)
@@ -13,6 +14,7 @@ var _destination: Vector2
 var _has_destination := false
 
 @onready var _player: Node3D = $Colonist
+@onready var _animation: AnimationPlayer = $Colonist/AnimationPlayer
 @onready var _rig: Node3D = $CameraRig
 @onready var _ground: TriangleMesh = $Surface.mesh.generate_triangle_mesh()
 @onready var _facing := _player.rotation.y
@@ -21,6 +23,8 @@ var _has_destination := false
 func _ready() -> void:
 	# Use this frame's camera yaw, even while turning and walking together.
 	process_priority = _rig.process_priority + 1
+	_animation.process_priority = process_priority + 1
+	_animation.play(&"RESET", 0.0, 0.0)
 	_place_player(Vector2(_player.position.x, _player.position.z))
 	_rig.position = _player.position
 
@@ -70,12 +74,25 @@ func _process(delta: float) -> void:
 		_place_player(next_point)
 		_facing = atan2(direction.x, direction.y) + MODEL_YAW
 
+	_update_walk(next_point != current)
 	var yaw := rotate_toward(_player.rotation.y, _facing, TURN_RATE * delta)
 	_player.rotation.y = wrapf(yaw, -PI, PI)
 	# Keep the player centered horizontally and soften height changes at crater rims.
 	_rig.position.x = _player.position.x
 	_rig.position.z = _player.position.z
 	_rig.position.y = lerpf(_rig.position.y, _player.position.y, 1.0 - exp(-12.0 * delta))
+
+
+func _update_walk(moving: bool) -> void:
+	if moving == (_animation.current_animation == &"Walk"):
+		return
+	if moving:
+		var duration := _animation.get_animation(&"Walk").length
+		_animation.play(&"Walk", 0.10, SPEED * duration / STRIDE_LENGTH)
+		# Start with the right boot planted, matching the relaxed stance.
+		_animation.seek(0.65 * duration)
+	else:
+		_animation.play(&"RESET", 0.10, 0.0)
 
 
 func _place_player(point: Vector2) -> void:
