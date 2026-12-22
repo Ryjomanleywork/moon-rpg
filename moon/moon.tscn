@@ -4,6 +4,7 @@
 [ext_resource type="Script" path="res://moon/boulder.gd" id="2_boulder"]
 [ext_resource type="Shader" path="res://moon/starfield.gdshader" id="3_stars"]
 [ext_resource type="Script" path="res://moon/camera_rig.gd" id="4_camera"]
+[ext_resource type="PackedScene" path="res://characters/colonist.glb" id="5_colonist"]
 
 [sub_resource type="ShaderMaterial" id="Material_stars"]
 shader = ExtResource("3_stars")
@@ -65,6 +66,10 @@ position = Vector3(0.75, 0, -7.35)
 material_override = SubResource("Material_stone")
 script = ExtResource("2_boulder")
 shape = 2
+
+[node name="Colonist" parent="." instance=ExtResource("5_colonist")]
+position = Vector3(0, 0.024, 0)
+rotation_degrees = Vector3(0, 7, 0)
 
 [node name="CameraRig" type="Node3D" parent="."]
 script = ExtResource("4_camera")

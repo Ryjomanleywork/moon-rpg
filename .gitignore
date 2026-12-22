@@ -8,3 +8,6 @@ builds/
 # Local files
 .DS_Store
 Thumbs.db
+
+# Blender backups
+*.blend[0-9]*
