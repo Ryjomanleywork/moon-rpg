@@ -1,0 +1,57 @@
+extends Node3D
+## Orbit the center of the moon. The child camera retains the original framing.
+
+const TURN_SPEED := 105.0  # Degrees per second.
+const DRAG_SPEED := 0.25  # Degrees per pixel.
+const MIN_TILT := 20.0
+const MAX_TILT := 72.0
+const MIN_DISTANCE := 7.5
+const MAX_DISTANCE := 20.0
+
+@onready var camera: Camera3D = $InspectionCamera
+@onready var _arm := camera.position.normalized()
+@onready var _zoom_target := camera.position.length()
+
+
+func _process(delta: float) -> void:
+	var left := Input.is_physical_key_pressed(KEY_Q)
+	var right := Input.is_physical_key_pressed(KEY_E)
+	var turn := int(left) - int(right)
+	if turn != 0:
+		rotation.y = wrapf(rotation.y + deg_to_rad(turn * TURN_SPEED * delta), -PI, PI)
+
+	# Ease zoom independently of frame rate. Turning always stops on release.
+	var distance := camera.position.length()
+	if not is_equal_approx(distance, _zoom_target):
+		camera.position = _arm * lerpf(distance, _zoom_target, 1.0 - exp(-15.0 * delta))
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		var middle := bool(event.button_mask & MOUSE_BUTTON_MASK_MIDDLE)
+		var option_drag: bool = event.alt_pressed and bool(event.button_mask & MOUSE_BUTTON_MASK_LEFT)
+		if not (middle or option_drag):
+			return
+		rotation.y = wrapf(rotation.y - deg_to_rad(event.relative.x * DRAG_SPEED), -PI, PI)
+		var tilt := -camera.rotation_degrees.x - rotation_degrees.x
+		tilt = clampf(tilt + event.relative.y * DRAG_SPEED, MIN_TILT, MAX_TILT)
+		rotation_degrees.x = -tilt - camera.rotation_degrees.x
+	elif event is InputEventMouseButton and event.pressed:
+		# Some wheels supply just the button direction with no precise delta.
+		var step := absf(event.factor) if event.factor != 0.0 else 1.0
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_zoom(-step)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_zoom(step)
+		else:
+			return
+	elif event is InputEventPanGesture:
+		# macOS reports precise two-finger scrolling in fractional steps.
+		_zoom(event.delta.y * 0.4)
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
+
+func _zoom(steps: float) -> void:
+	_zoom_target = clampf(_zoom_target * pow(1.11, steps), MIN_DISTANCE, MAX_DISTANCE)

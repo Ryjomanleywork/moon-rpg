@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://moon/surface.gd" id="1_surface"]
 [ext_resource type="Script" path="res://moon/boulder.gd" id="2_boulder"]
 [ext_resource type="Shader" path="res://moon/starfield.gdshader" id="3_stars"]
+[ext_resource type="Script" path="res://moon/camera_rig.gd" id="4_camera"]
 
 [sub_resource type="ShaderMaterial" id="Material_stars"]
 shader = ExtResource("3_stars")
@@ -65,7 +66,10 @@ material_override = SubResource("Material_stone")
 script = ExtResource("2_boulder")
 shape = 2
 
-[node name="InspectionCamera" type="Camera3D" parent="."]
+[node name="CameraRig" type="Node3D" parent="."]
+script = ExtResource("4_camera")
+
+[node name="InspectionCamera" type="Camera3D" parent="CameraRig"]
 position = Vector3(0, 8.9, 12.7)
 rotation_degrees = Vector3(-30, 0, 0)
 current = true
