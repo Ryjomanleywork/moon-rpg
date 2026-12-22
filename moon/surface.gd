@@ -1,7 +1,7 @@
 @tool
 extends MeshInstance3D
 
-# X and Z span -16 to 16. One Godot unit represents one tile.
+# X and Z span -16 to 16 world units.
 const HALF_SIZE := 16
 # Center (x, z) and rim radius.
 const BASINS: Array[Vector3] = [Vector3(-4.25, -6.1, 3.15), Vector3(3.28, 1.7, 1.73)]

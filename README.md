@@ -4,11 +4,11 @@ A low-poly space RPG prototype in Godot 4.7.2.
 
 ![The first colonist in the lunar test scene](docs/colonist-on-moon.png)
 
-## Step 1.4.1 · WASD movement
+## Step 1.4.1 · Free WASD movement
 
-Open `project.godot` in Godot and press **F5**. Hold **WASD** to move relative to the camera. Try holding **W** while turning with **Q** or **E**. The colonist follows the camera's heading at three tiles per second, including on diagonals.
+Open `project.godot` in Godot and press **F5**. Hold **WASD** to move relative to the camera. Try holding **W** while turning with **Q** or **E**. Movement speed is three world units per second, including on diagonals.
 
-Release the keys to ease onto the nearest tile center over 0.16 seconds. A short tap can bring you back to your starting tile. Pressing a direction interrupts the glide immediately.
+Release the keys to stop exactly where you are. Tap a direction to make small adjustments.
 
 The colonist follows the crater slopes and stops at the map edges. The pose is still static and you can pass through rocks. Walking animations, obstacle handling and click-to-move are separate steps.
 
@@ -37,6 +37,6 @@ Ordinary left and right clicks are reserved for later steps.
 
 ![The original lunar plain with two shallow craters and three boulders](docs/moon.png)
 
-The ground spans 32 × 32 units, with one unit per tile. The triangular surface and crater rims are independent of that grid. The terrain and rocks use fixed seeds so the layout stays the same each time you open the scene.
+The ground spans 32 × 32 world units. The terrain and rocks use fixed seeds so the layout stays the same each time you open the scene.
 
 To inspect the lighting or framing, open [moon/moon.tscn](moon/moon.tscn) and select **Sun** or **CameraRig → InspectionCamera**.
