@@ -5,6 +5,7 @@
 [ext_resource type="Shader" path="res://moon/starfield.gdshader" id="3_stars"]
 [ext_resource type="Script" path="res://moon/camera_rig.gd" id="4_camera"]
 [ext_resource type="PackedScene" path="res://characters/colonist.glb" id="5_colonist"]
+[ext_resource type="Script" path="res://moon/wasd.gd" id="6_wasd"]
 
 [sub_resource type="ShaderMaterial" id="Material_stars"]
 shader = ExtResource("3_stars")
@@ -32,6 +33,7 @@ vertex_color_is_srgb = true
 specular_mode = 2
 
 [node name="Moon" type="Node3D"]
+script = ExtResource("6_wasd")
 
 [node name="Space" type="WorldEnvironment" parent="."]
 environment = SubResource("Environment_moon")
@@ -68,10 +70,11 @@ script = ExtResource("2_boulder")
 shape = 2
 
 [node name="Colonist" parent="." instance=ExtResource("5_colonist")]
-position = Vector3(0, 0.024, 0)
+position = Vector3(0.5, 0.013, -0.5)
 rotation_degrees = Vector3(0, 7, 0)
 
 [node name="CameraRig" type="Node3D" parent="."]
+position = Vector3(0.5, 0.013, -0.5)
 script = ExtResource("4_camera")
 
 [node name="InspectionCamera" type="Camera3D" parent="CameraRig"]

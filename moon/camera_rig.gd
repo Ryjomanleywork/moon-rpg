@@ -1,5 +1,5 @@
 extends Node3D
-## Orbit the center of the moon. The child camera retains the original framing.
+## Orbit the colonist. The child camera retains the original framing.
 
 const TURN_SPEED := 105.0  # Degrees per second.
 const ORBIT_BUTTONS := MOUSE_BUTTON_MASK_MIDDLE | MOUSE_BUTTON_MASK_RIGHT
