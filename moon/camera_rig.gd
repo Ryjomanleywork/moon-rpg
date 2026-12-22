@@ -53,5 +53,5 @@ func _unhandled_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 
-func _zoom(steps: float) -> void:
-	_zoom_target = clampf(_zoom_target * pow(1.11, steps), MIN_DISTANCE, MAX_DISTANCE)
+func _zoom(scroll_steps: float) -> void:
+	_zoom_target = clampf(_zoom_target * pow(1.11, -scroll_steps), MIN_DISTANCE, MAX_DISTANCE)
