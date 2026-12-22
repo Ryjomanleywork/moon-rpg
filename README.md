@@ -4,13 +4,21 @@ A low-poly space RPG prototype in Godot 4.7.2.
 
 ![The first colonist in the lunar test scene](docs/colonist-on-moon.png)
 
+## Step 1.4.2 · Click to move
+
+Open `project.godot` in Godot and press **F5**. **Left-click the ground** to move to that spot at the usual WASD speed. Click again to change course. You can turn or zoom the camera on the way.
+
+Press any **WASD** key to cancel the destination and steer immediately. Releasing the key stops the colonist where they are.
+
+The colonist travels in a straight line over the terrain. Rocks are still passable and the pose is static.
+
 ## Step 1.4.1 · Free WASD movement
 
-Open `project.godot` in Godot and press **F5**. Hold **WASD** to move relative to the camera. Try holding **W** while turning with **Q** or **E**. Movement speed is three world units per second, including on diagonals.
+Hold **WASD** to move relative to the camera. Try holding **W** while turning with **Q** or **E**. Movement speed is three world units per second, including on diagonals.
 
 Release the keys to stop exactly where you are. Tap a direction to make small adjustments.
 
-The colonist follows the crater slopes and stops at the map edges. The pose is still static and you can pass through rocks. Walking animations, obstacle handling and click-to-move are separate steps.
+The colonist follows the crater slopes and stops at the map edges.
 
 ## Step 1.3 · Space colonist
 
@@ -30,8 +38,6 @@ The camera follows and orbits the colonist. Hold either rotation key to sweep ar
 | Right or middle mouse drag | Drag sideways to turn or vertically to tilt |
 | Option + left drag on Mac | Turn and tilt with a trackpad |
 | Mouse wheel or two-finger scroll | Zoom in and out |
-
-Ordinary left and right clicks are reserved for later steps.
 
 ## Step 1.1 · Moon terrain and lighting
 

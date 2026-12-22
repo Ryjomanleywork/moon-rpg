@@ -1,5 +1,5 @@
 extends Node3D
-## Move freely in the camera's horizontal plane while a direction is held.
+## Move to a clicked point on the moon or steer directly with WASD.
 
 const SPEED := 3.0  # World units per second.
 const TURN_RATE := deg_to_rad(900.0)
@@ -8,6 +8,9 @@ const MODEL_YAW := deg_to_rad(26.0)
 const BOOT_INSET := 0.018  # Rest the soles just below the terrain at the pivot.
 const EDGE_MARGIN := 0.5  # Keep the colonist's boots inside the terrain.
 const LIMIT := preload("res://moon/surface.gd").HALF_SIZE - EDGE_MARGIN
+
+var _destination: Vector2
+var _has_destination := false
 
 @onready var _player: Node3D = $Colonist
 @onready var _rig: Node3D = $CameraRig
@@ -22,15 +25,49 @@ func _ready() -> void:
 	_rig.position = _player.position
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	# Even a tap between frames cancels the trip.
+	if event is InputEventKey and event.pressed:
+		if event.physical_keycode in [KEY_W, KEY_A, KEY_S, KEY_D]:
+			_has_destination = false
+		return
+	if not event is InputEventMouseButton or not event.pressed:
+		return
+	if event.button_index != MOUSE_BUTTON_LEFT or event.alt_pressed or event.ctrl_pressed:
+		return
+	if event.button_mask & (MOUSE_BUTTON_MASK_MIDDLE | MOUSE_BUTTON_MASK_RIGHT):
+		return
+
+	# Pick once on press so turning the camera doesn't change the destination.
+	var camera := get_viewport().get_camera_3d()
+	var origin := to_local(camera.project_ray_origin(event.position))
+	var ray := global_basis.inverse() * camera.project_ray_normal(event.position)
+	var hit := _ground.intersect_ray(origin, ray)
+	if hit.is_empty():
+		return
+	_destination = Vector2(hit.position.x, hit.position.z).clampf(-LIMIT, LIMIT)
+	_has_destination = true
+	get_viewport().set_input_as_handled()
+
+
 func _process(delta: float) -> void:
 	var x := int(Input.is_physical_key_pressed(KEY_D)) - int(Input.is_physical_key_pressed(KEY_A))
 	var z := int(Input.is_physical_key_pressed(KEY_S)) - int(Input.is_physical_key_pressed(KEY_W))
 	var input := Vector2(x, z)
+	var current := Vector2(_player.position.x, _player.position.z)
+	var next_point := current
+	var direction := Vector2.ZERO
 	if input != Vector2.ZERO:
-		var direction := input.normalized().rotated(-_rig.rotation.y)
-		var current := Vector2(_player.position.x, _player.position.z)
-		var destination := current + direction * SPEED * delta
-		_place_player(destination.clampf(-LIMIT, LIMIT))
+		_has_destination = false
+		direction = input.normalized().rotated(-_rig.rotation.y)
+		next_point = (current + direction * SPEED * delta).clampf(-LIMIT, LIMIT)
+	elif _has_destination:
+		direction = _destination - current
+		next_point = current.move_toward(_destination, SPEED * delta)
+		_has_destination = next_point != _destination
+
+	if direction != Vector2.ZERO:
+		_place_player(next_point)
 		_facing = atan2(direction.x, direction.y) + MODEL_YAW
 
 	var yaw := rotate_toward(_player.rotation.y, _facing, TURN_RATE * delta)

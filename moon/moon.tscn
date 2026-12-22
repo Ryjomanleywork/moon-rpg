@@ -5,7 +5,7 @@
 [ext_resource type="Shader" path="res://moon/starfield.gdshader" id="3_stars"]
 [ext_resource type="Script" path="res://moon/camera_rig.gd" id="4_camera"]
 [ext_resource type="PackedScene" path="res://characters/colonist.glb" id="5_colonist"]
-[ext_resource type="Script" path="res://moon/wasd.gd" id="6_wasd"]
+[ext_resource type="Script" path="res://moon/movement.gd" id="6_movement"]
 
 [sub_resource type="ShaderMaterial" id="Material_stars"]
 shader = ExtResource("3_stars")
@@ -33,7 +33,7 @@ vertex_color_is_srgb = true
 specular_mode = 2
 
 [node name="Moon" type="Node3D"]
-script = ExtResource("6_wasd")
+script = ExtResource("6_movement")
 
 [node name="Space" type="WorldEnvironment" parent="."]
 environment = SubResource("Environment_moon")
