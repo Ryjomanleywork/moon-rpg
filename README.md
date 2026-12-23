@@ -4,9 +4,13 @@ A low-poly space RPG prototype in Godot 4.7.2.
 
 ![The first colonist in the lunar test scene](docs/colonist-on-moon.png)
 
+## Step 1.4.5 · Click destination
+
+Open `project.godot` in Godot and press **F5**. Left-click to move. A small blue X flashes where the colonist will stop, then fades away. Click again to move the X to a new destination. Pressing **WASD** clears the marker and cancels the route.
+
 ## Step 1.4.4 · Rock collision and pathfinding
 
-Open `project.godot` in Godot and press **F5**. Tilt the camera to look down from above and click visible ground beyond a boulder. The colonist walks around it to reach the spot you chose. Clicking the rock itself selects the nearest accessible edge.
+Tilt the camera to look down from above and click visible ground beyond a boulder. The colonist walks around it to reach the spot you chose. Clicking the rock itself selects the nearest accessible edge.
 
 With **WASD**, walk straight into a rock to stop, or approach at an angle to slide along its side. Pressing a movement key cancels the entire click route.
 

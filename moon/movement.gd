@@ -19,6 +19,7 @@ var _route := PackedVector2Array()
 @onready var _player: Node3D = $Colonist
 @onready var _animation: AnimationPlayer = $Colonist/AnimationPlayer
 @onready var _rig: Node3D = $CameraRig
+@onready var _marker := $ClickMarker
 @onready var _ground: TriangleMesh = $Surface.mesh.generate_triangle_mesh()
 @onready var _facing := _player.rotation.y
 
@@ -36,6 +37,7 @@ func _ready() -> void:
 
 	# Use this frame's camera yaw, even while turning and walking together.
 	process_priority = _rig.process_priority + 1
+	_marker.process_priority = process_priority + 1
 	_animation.process_priority = process_priority + 1
 	_animation.play(&"RESET", 0.0, 0.0)
 	_place_player(Vector2(_player.position.x, _player.position.z))
@@ -46,7 +48,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Even a tap between frames cancels the trip.
 	if event is InputEventKey and event.pressed:
 		if event.physical_keycode in [KEY_W, KEY_A, KEY_S, KEY_D]:
-			_route.clear()
+			_cancel_route()
 		return
 	if not event is InputEventMouseButton or not event.pressed:
 		return
@@ -64,7 +66,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var goal := Vector2(hit.position.x, hit.position.z).clampf(-LIMIT, LIMIT)
 	_route = _navigation.path(Vector2(_player.position.x, _player.position.z), goal)
+	# The final point may be on the edge of a rock or at the map boundary.
+	if not _route.is_empty():
+		var destination := _ground_at(_route[-1])
+		if not destination.is_empty():
+			_marker.flash(to_global(destination.position))
 	get_viewport().set_input_as_handled()
+
+
+func _cancel_route() -> void:
+	_route.clear()
+	_marker.clear()
 
 
 func _process(delta: float) -> void:
@@ -75,7 +87,7 @@ func _process(delta: float) -> void:
 	var next_point := current
 	var distance := SPEED * delta
 	if input != Vector2.ZERO:
-		_route.clear()
+		_cancel_route()
 		var direction := input.normalized().rotated(-_rig.rotation.y)
 		next_point = _navigation.slide(current, direction * distance).clampf(-LIMIT, LIMIT)
 	elif not _route.is_empty():
@@ -124,8 +136,12 @@ func _update_walk(moving: bool) -> void:
 		_animation.play(&"RESET", 0.10, 0.0)
 
 
-func _place_player(point: Vector2) -> void:
+func _ground_at(point: Vector2) -> Dictionary:
 	# Sample the actual triangles, including the sloping sides of both craters.
-	var hit := _ground.intersect_ray(Vector3(point.x, 5.0, point.y), Vector3.DOWN)
+	return _ground.intersect_ray(Vector3(point.x, 5.0, point.y), Vector3.DOWN)
+
+
+func _place_player(point: Vector2) -> void:
+	var hit := _ground_at(point)
 	if not hit.is_empty():
 		_player.position = hit.position - Vector3.UP * BOOT_INSET
