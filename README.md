@@ -1,4 +1,4 @@
-# Moon RPG
+# Astro Void
 
 A low-poly space RPG prototype in Godot 4.7.2.
 

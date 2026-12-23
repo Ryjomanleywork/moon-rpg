@@ -1,9 +1,9 @@
-; Moon RPG — lunar environment study
+; Astro Void — lunar environment study
 config_version=5
 
 [application]
 
-config/name="Moon RPG"
+config/name="Astro Void"
 run/main_scene="res://moon/moon.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 
