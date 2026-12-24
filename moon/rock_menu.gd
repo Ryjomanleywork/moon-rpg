@@ -28,6 +28,7 @@ func open_at(point: Vector2, goal: Vector2, rock: Boulder) -> void:
 		_rock = rock
 		_rock.availability_changed.connect(_refresh_mine)
 	$Rows/Mine.visible = rock.has_vein()
+	$Rows/Mine.text = "Mine meteoric iron" if rock.item == Boulder.Cargo.METEORIC_IRON else "Mine rock"
 	_refresh_mine()
 	$Rows/Examine.visible = not rock.description.is_empty()
 	present(point)

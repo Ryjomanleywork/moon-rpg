@@ -4,6 +4,8 @@ extends RefCounted
 signal added(slot: int)
 
 const LUNAR_ORE := &"Lunar ore"
+const METEORIC_IRON := &"Meteoric iron"
+const ITEMS := {"lunar_ore": LUNAR_ORE, "meteoric_iron": METEORIC_IRON}
 const BAY_SIZE := 20
 const CAPACITY := 2 * BAY_SIZE
 
@@ -22,19 +24,27 @@ func _init() -> void:
 	_slots.resize(CAPACITY)
 
 
-func restore_slots(slots: Array, primary: int) -> bool:
+func restore_slots(slots: Array, primary: int, items: Array = []) -> bool:
 	if slots.size() != CAPACITY or primary < -1 or primary >= CAPACITY:
+		return false
+	if not items.is_empty() and items.size() != CAPACITY:
 		return false
 	# Validate the whole pack before replacing it. add() would merge split stacks.
 	var restored: Array[Stack] = []
-	for amount in slots:
+	for i in CAPACITY:
+		var amount: Variant = slots[i]
 		if not (amount is int or amount is float) or not is_finite(amount) \
 				or amount < 0 or amount > 9007199254740991 or amount != floor(amount):
 			return false
 		if amount == 0:
+			if not items.is_empty() and items[i] != null:
+				return false
 			restored.append(null)
 			continue
-		var stack := Stack.new(LUNAR_ORE)
+		var item: StringName = LUNAR_ORE if items.is_empty() else ITEMS.get(items[i], &"")
+		if item.is_empty():
+			return false
+		var stack := Stack.new(item)
 		stack.amount = int(amount)
 		restored.append(stack)
 	if primary == -1 and restored.count(null) != CAPACITY:

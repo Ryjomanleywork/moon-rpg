@@ -3,10 +3,12 @@ extends MeshInstance3D
 
 signal availability_changed
 
-enum Shape { SHELF, SPIRE, SHARD }
+enum Shape { SHELF, SPIRE, SHARD, METEOR }
+const Cargo := preload("res://pack/cargo.gd")
 const REFILL_SECONDS := 15.0
 
 @export var description := ""
+@export var vein_id := 0
 ## Inclusive range rolled once per fresh vein. Zero leaves an ordinary rock.
 @export var ore_yield := Vector2i.ZERO
 @export var shape := Shape.SHELF:
@@ -16,6 +18,14 @@ const REFILL_SECONDS := 15.0
 			_build()
 
 var _ore_left := 0
+
+var item: StringName:
+	get:
+		return Cargo.METEORIC_IRON if vein_id == 2 else Cargo.LUNAR_ORE
+
+var required_level: int:
+	get:
+		return 2 if item == Cargo.METEORIC_IRON else 1
 
 
 # Keep generated geometry out of the scene file when saving in the editor.
@@ -96,6 +106,17 @@ func _build() -> void:
 			]
 			tint = Color("616876")
 			sides = 7
+		Shape.METEOR:
+			sections = [
+				Vector4(-0.35, 1.16, 1.02, 0),
+				Vector4(0.49, 1.28, 1.05, 0.04),
+				Vector4(1.18, 1.06, 0.82, -0.02),
+				Vector4(1.53, 0.78, 0.61, -0.20),
+				Vector4(1.75, 0.43, 0.35, -0.29),
+			]
+			tint = Color("685757")
+			sides = 8
+			set_instance_shader_parameter("depleted", is_depleted() and not Engine.is_editor_hint())
 		_:
 			sections = [
 				Vector4(-0.22, 0.94, 0.70, 0),

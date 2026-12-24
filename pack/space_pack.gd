@@ -11,7 +11,10 @@ const Cargo := preload("res://pack/cargo.gd")
 const CASE := preload("res://pack/case.svg")
 const SLOT := preload("res://pack/slot.svg")
 const ICON := preload("res://pack/space_pack.svg")
-const ORE := preload("res://pack/lunar_ore.svg")
+const ICONS := {
+	Cargo.LUNAR_ORE: preload("res://pack/lunar_ore.svg"),
+	Cargo.METEORIC_IRON: preload("res://pack/meteoric_iron.svg"),
+}
 const FONT := preload("res://fonts/Jersey10-Regular.ttf")
 const GOLD := Color("ffd377")
 const CYAN := Color("95d6eb")
@@ -50,7 +53,7 @@ func _ready() -> void:
 
 
 func apply_server_pack(state: Dictionary, pickup := false) -> bool:
-	if not cargo.restore_slots(state.slots, int(state.primary)):
+	if not cargo.restore_slots(state.slots, int(state.primary), state.get("items", [])):
 		return false
 	_latest = int(state.primary)
 	if state.has("bay"):
@@ -83,23 +86,29 @@ func _select(bay: int) -> void:
 	queue_redraw()
 
 
-func can_store_ore() -> bool:
-	return cargo.can_add(Cargo.LUNAR_ORE)
+func can_store_ore(item := Cargo.LUNAR_ORE) -> bool:
+	return cargo.can_add(item)
 
 
-func ore_count() -> int:
-	return cargo.count(Cargo.LUNAR_ORE)
+func ore_count(item := Cargo.LUNAR_ORE) -> int:
+	return cargo.count(item)
 
 
-func store_ore(amount := 1) -> bool:
-	return cargo.add(Cargo.LUNAR_ORE, _bay, amount, _latest)
+func store_ore(amount := 1, item := Cargo.LUNAR_ORE) -> bool:
+	return cargo.add(item, _bay, amount, _latest)
 
 
 func remove_ore(slot: int, amount: int) -> bool:
-	if cargo.item_at(slot) != Cargo.LUNAR_ORE or not cargo.remove_at(slot, amount):
+	var item := cargo.item_at(slot)
+	if not ICONS.has(item) or not cargo.remove_at(slot, amount):
 		return false
 	if cargo.count_at(_latest) == 0:
-		_latest = cargo.slot_of(Cargo.LUNAR_ORE)
+		_latest = cargo.slot_of(item)
+		if _latest < 0:
+			for kind in ICONS:
+				_latest = cargo.slot_of(kind)
+				if _latest >= 0:
+					break
 	_refresh_count()
 	_set_hover(-1)
 	queue_redraw()
@@ -107,7 +116,7 @@ func remove_ore(slot: int, amount: int) -> bool:
 
 
 func _refresh_count() -> void:
-	var width := 54 if _latest < 0 else 112 + _quantity(ore_count()).length() * 12
+	var width := 54 if _latest < 0 else 112 + _quantity(ore_count(cargo.item_at(_latest))).length() * 12
 	_quick.offset_left = size.x - width
 	ore_count_changed.emit()
 
@@ -285,7 +294,8 @@ func _draw() -> void:
 		var item := cargo.item_at(slot)
 		if item.is_empty():
 			continue
-		label = item
+		if label == "Bay empty" or slot == _hover or (_hover < 0 and slot == _latest):
+			label = item
 		if slot == _source and _ghost.visible:
 			draw_rect(rect.grow(-1), Color(GOLD, 0.55), false, 2)
 		else:
@@ -301,6 +311,8 @@ func _draw() -> void:
 			label = "Keep split"
 		elif cargo.item_at(_destination) == cargo.item_at(_source):
 			label = "Merge stacks"
+		elif cargo.count_at(_destination) > 0:
+			label = "Swap stacks"
 		else:
 			label = "Move stack"
 	elif _latest >= 0 and _latest / Cargo.BAY_SIZE != _bay and _flash > 0.0:
@@ -311,18 +323,19 @@ func _draw() -> void:
 
 
 func _draw_preview() -> void:
-	if _source < 0:
+	if _source < 0 or not ICONS.has(cargo.item_at(_source)):
 		return
 	# Only the ore travels with the pointer. Leave the target's count visible.
-	var center := (_ghost.size - ORE.get_size()) * 0.5
-	_ghost.draw_texture(ORE, center, Color(1, 1, 1, 0.86))
+	var texture: Texture2D = ICONS[cargo.item_at(_source)]
+	var center := (_ghost.size - texture.get_size()) * 0.5
+	_ghost.draw_texture(texture, center, Color(1, 1, 1, 0.86))
 	_draw_amount(_ghost, _source, Vector2(0, 12), HORIZONTAL_ALIGNMENT_LEFT)
 
 
 func _draw_stack(slot: int, pos: Vector2) -> void:
-	if cargo.item_at(slot) == Cargo.LUNAR_ORE:
+	if ICONS.has(cargo.item_at(slot)):
 		var flash := _flash if slot == _latest else 0.0
-		draw_texture(ORE, pos + Vector2(3, 2), Color.WHITE * (1.0 + flash * 0.7))
+		draw_texture(ICONS[cargo.item_at(slot)], pos + Vector2(3, 2), Color.WHITE * (1.0 + flash * 0.7))
 	_draw_amount(self, slot, pos + Vector2(1, 43), HORIZONTAL_ALIGNMENT_RIGHT)
 
 
@@ -339,8 +352,9 @@ func _draw_quick() -> void:
 	draw_rect(rect.grow(-2), CYAN if _quick.is_hovered() else Color("72869a"))
 	draw_rect(rect.grow(-3), Color("192737"))
 	draw_texture(ICON, rect.end - Vector2(43, 42))
-	if _latest >= 0:
-		draw_texture(ORE, rect.position + Vector2(7, 8), Color.WHITE * (1.0 + _flash * 0.7))
+	var item := cargo.item_at(_latest)
+	if ICONS.has(item):
+		draw_texture(ICONS[item], rect.position + Vector2(7, 8), Color.WHITE * (1.0 + _flash * 0.7))
 		draw_rect(Rect2(rect.end - Vector2(54, 42), Vector2(2, 32)), Color("526579"))
-		draw_string(FONT, rect.position + Vector2(45, 34), _quantity(ore_count()),
+		draw_string(FONT, rect.position + Vector2(45, 34), _quantity(ore_count(item)),
 				HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 103, 26, GOLD)

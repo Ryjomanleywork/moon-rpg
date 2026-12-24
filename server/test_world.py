@@ -7,7 +7,7 @@ import tempfile
 import time
 import unittest
 
-from world import FIRST_HIT, REFILL, SCHEMA, SPIRE, SWING, World, mining_progress
+from world import FIRST_HIT, IRON, LUNAR, METEOR, REFILL, SCHEMA, SPIRE, SWING, World, mining_progress
 
 
 class Inbox:
@@ -59,17 +59,20 @@ class WorldTests(unittest.TestCase):
         with old:
             old.execute("INSERT INTO characters VALUES(1,?,3,-4,0.5,1,1,39)", (identity,))
             old.execute("INSERT INTO inventory VALUES(1,39,'lunar_ore',17)")
+            old.execute("INSERT INTO piles(x,z,amount) VALUES(3,-3.5,4)")
         old.close()
         upgraded = World(path)
         self.addCleanup(upgraded.db.close)
         pilot = upgraded.join("a" * 64, Inbox())
         self.assertEqual((pilot.x, pilot.z, pilot.yaw), (3, -4, 0.5))
         self.assertEqual((pilot.bay, pilot.folded, pilot.primary, pilot.slots[39]), (1, True, 39, 17))
+        self.assertEqual(pilot.preferred, {LUNAR: 39})
+        self.assertEqual(upgraded.piles(), [dict(id=1, x=3, z=-3.5, amount=4, item=LUNAR)])
         self.assertEqual(pilot.writer.messages[0]["mining"], mining_progress(0))
-        self.assertEqual(upgraded.db.execute("PRAGMA user_version").fetchone(), (2,))
+        self.assertEqual(upgraded.db.execute("PRAGMA user_version").fetchone(), (3,))
 
     def test_fifth_hit_levels_only_the_miner_and_survives_restart(self):
-        self.world.left = 5
+        self.world.veins[1].left = 5
         self.a.x, self.a.z = SPIRE[0] - 1.8, SPIRE[1]
         self.act(self.a, "mine", mining_xp=999)
         self.advance(FIRST_HIT - 0.1)
@@ -86,29 +89,29 @@ class WorldTests(unittest.TestCase):
         self.assertEqual(sum(self.a.slots), 5)
 
     def test_shared_last_piece_and_refill(self):
-        initial = self.world.left = 3  # Two miners will compete for exactly one final piece.
+        initial = self.world.veins[1].left = 3  # Two miners will compete for exactly one final piece.
         for player in (self.a, self.b):
             player.x, player.z = SPIRE[0] - 1.8, SPIRE[1]
             self.act(player, "mine")
             self.act(player, "mine")
         self.advance(FIRST_HIT - 0.1)
-        self.assertEqual(self.world.left, initial)
+        self.assertEqual(self.world.veins[1].left, initial)
         self.advance(0.2)
-        self.assertEqual(self.world.left, initial - 2)
+        self.assertEqual(self.world.veins[1].left, initial - 2)
         self.advance(SWING)
         self.advance(SWING)
-        self.assertEqual(self.world.left, 0)
+        self.assertEqual(self.world.veins[1].left, 0)
         self.assertEqual(sum(self.a.slots + self.b.slots), initial)
         for p in (self.a, self.b):
             self.assertEqual(p.mining_xp, sum(p.slots) * 10)
             self.assertIsNone(p.next_hit)
-            self.assertEqual(p.writer.messages[-1], {"type": "vein", "available": False})
+            self.assertEqual(p.writer.messages[-1], {"type": "vein", "vein": 1, "available": False})
         self.restart()
         self.assertEqual(sum(self.a.slots + self.b.slots), initial)
-        self.assertFalse(self.a.writer.messages[0]["available"])
+        self.assertFalse(self.a.writer.messages[0]["veins"][0]["available"])
         self.advance(REFILL)
-        self.assertIn(self.world.left, (3, 4, 5))
-        self.assertEqual(self.b.writer.messages[-1], {"type": "vein", "available": True})
+        self.assertIn(self.world.veins[1].left, (3, 4, 5))
+        self.assertEqual(self.b.writer.messages[-1], {"type": "vein", "vein": 1, "available": True})
 
     def test_saved_layout_and_pile_claimed_once(self):
         self.b.x = -1.5  # Put both pilots in reach of the drop.
@@ -162,6 +165,76 @@ class WorldTests(unittest.TestCase):
         self.act(self.a, "drop", slot=0, all=True, x=4.8, z=-2)
         self.act(self.b, "take", id=self.world.piles()[0]["id"])
         self.assertEqual(sum(self.b.slots), 0)
+
+    def test_iron_unlock_and_independent_refill(self):
+        iron, lunar = self.world.veins[2], self.world.veins[1]
+        self.a.x, self.a.z = METEOR[0], METEOR[1] + 1.8
+        self.b.x, self.b.z = SPIRE[0], SPIRE[1] + 1.8
+        self.act(self.a, "mine", vein=2, level=99, mining_xp=9999)
+        self.assertIsNone(self.a.next_hit)
+        self.assertEqual(self.a.writer.messages[-1]["required"], 2)
+        self.act(self.b, "mine", vein=2)
+        self.assertIsNone(self.b.next_hit)
+        self.a.mining_xp = 50
+        iron.left, lunar.left = 1, 4
+        self.act(self.a, "mine", vein=2)
+        self.act(self.b, "mine", vein=1)
+        self.advance(FIRST_HIT + 0.1)
+        self.assertEqual((self.a.mining_xp, self.b.mining_xp), (65, 10))
+        self.assertEqual((self.a.items[0], self.b.items[0]), (IRON, LUNAR))
+        self.assertEqual((iron.left, lunar.left), (0, 3))
+        self.assertIsNone(self.a.next_hit)
+        self.assertIsNotNone(self.b.next_hit)
+        self.advance(SWING)
+        self.restart()
+        self.assertEqual(self.world.veins[1].left, 2)
+        self.assertEqual(self.world.veins[2].left, 0)
+        self.assertEqual(self.a.mining_xp, 65)
+        self.advance(REFILL)
+        self.assertGreater(self.world.veins[2].left, 0)
+        self.assertEqual(self.world.veins[1].left, 2)
+
+    def test_mixed_stacks_swaps_and_pickups(self):
+        self.a.add(4, LUNAR)
+        self.a.add(3, IRON)
+        self.act(self.a, "split", src=1, dst=0)
+        self.assertEqual(self.a.slots[:2], [4, 3])
+        self.act(self.a, "split", src=1, dst=39)
+        self.act(self.a, "move_stack", src=0, dst=1)
+        self.assertEqual(self.a.items[:2], [IRON, LUNAR])
+        self.assertEqual(self.a.slots[:2], [2, 4])
+        self.act(self.a, "move_stack", src=0, dst=20)
+        self.act(self.a, "move_stack", src=1, dst=7)
+        self.restart()
+        self.assertEqual(self.a.preferred, {IRON: 20, LUNAR: 7})
+        self.a.add(1, LUNAR)
+        self.a.add(1, IRON)
+        self.assertEqual((self.a.slots[20], self.a.slots[7], self.a.slots[39]), (3, 5, 1))
+        self.act(self.a, "drop", slot=20, all=True, x=1, z=-0.5)
+        self.act(self.a, "drop", slot=7, all=True, x=1, z=-0.5)
+        self.assertEqual(self.a.slots[7], 5)
+        self.assertEqual(self.a.primary, 39)
+        self.restart()
+        pile, = self.world.piles()
+        self.assertEqual((pile["item"], pile["amount"]), (IRON, 3))
+        self.b.x, self.b.z = 1, -0.5
+        self.act(self.b, "take", id=pile["id"])
+        self.restart()
+        self.assertEqual((self.b.items[0], self.b.slots[0], self.b.mining_xp), (IRON, 3, 0))
+        self.assertEqual(self.world.piles(), [])
+
+    def test_full_pack_keeps_iron_in_the_rock(self):
+        self.a.x, self.a.z = METEOR[0] + 1.8, METEOR[1]
+        self.a.mining_xp = 50
+        self.a.add(40)
+        for dst in range(1, 40):
+            self.a.transfer(0, dst, True)
+        left = self.world.veins[2].left
+        self.act(self.a, "mine", vein=2)
+        self.advance(FIRST_HIT + 0.1)
+        self.assertEqual((self.a.mining_xp, self.world.veins[2].left), (50, left))
+        self.assertIsNone(self.a.next_hit)
+        self.assertTrue(self.a.add(1, LUNAR))
 
     def test_second_window_opens_first(self):
         world = World(Path(self.tmp.name) / "fresh.sqlite3")

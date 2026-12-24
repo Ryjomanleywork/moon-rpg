@@ -16,10 +16,12 @@ PORT = 43861
 SLOTS = 40
 BAY_SIZE = 20
 SPIRE = (4.8, -3.95)
+METEOR = (-1.5, -3.35)
+LUNAR = "lunar_ore"
+IRON = "meteoric_iron"
 FIRST_HIT = 53 / 60
 SWING = 1.5
 REFILL = 15
-LUNAR_ORE_XP = 10
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS characters (
     id INTEGER PRIMARY KEY, identity TEXT UNIQUE NOT NULL,
@@ -43,8 +45,22 @@ PRAGMA user_version=1;
 """
 
 
+class Vein:
+    def __init__(self, vein_id, center, item, level, xp):
+        self.id = vein_id
+        self.center = center
+        self.item = item
+        self.level = level
+        self.xp = xp
+        self.left = 0
+        self.returns = 0
+
+    def state(self):
+        return dict(vein=self.id, available=self.left > 0)
+
+
 def mining_progress(xp):
-    # Reaching level L costs (L² + 1) pieces beyond the previous level.
+    # Reaching level L costs 10 × (L² + 1) XP beyond the previous level.
     # Only lifetime XP is stored, so level and progress cannot drift apart.
     level, start = 1, 0
     while True:
@@ -67,6 +83,9 @@ class Player:
         self.id, self.x, self.z, self.yaw, self.bay, folded, self.primary, self.mining_xp = row
         self.folded = bool(folded)
         self.slots = [0] * SLOTS
+        self.items = [None] * SLOTS
+        self.preferred = {}  # Each ore keeps its own receiving stack.
+        self.vein = None
         self.writer = writer
         self.next_hit = None
         self.walk_until = 0
@@ -79,32 +98,64 @@ class Player:
         self.writer.write((packet + "\n").encode())
 
     def pack(self):
-        return dict(slots=self.slots, primary=self.primary)
+        return dict(slots=self.slots, items=self.items, primary=self.primary)
 
     def position(self):
         return dict(x=self.x, z=self.z, yaw=self.yaw)
 
-    def add(self, amount):
-        if self.primary < 0:
+    def add(self, amount, item=LUNAR):
+        if item not in self.preferred:
+            if 0 not in self.slots:
+                return False
             first = self.bay * BAY_SIZE
-            self.primary = next(i % SLOTS for i in range(first, first + SLOTS)
-                                if self.slots[i % SLOTS] == 0)
+            dst = next(i % SLOTS for i in range(first, first + SLOTS) if not self.slots[i % SLOTS])
+            self.items[dst] = item
+            self.preferred[item] = dst
+        self.primary = self.preferred[item]
         self.slots[self.primary] += amount
+        return True
 
     def remove(self, src, amount):
         self.slots[src] -= amount
-        if not self.slots[self.primary]:
-            self.primary = next((i for i, n in enumerate(self.slots) if n), -1)
+        if self.slots[src]:
+            return
+        item, self.items[src] = self.items[src], None
+        if self.preferred[item] == src:
+            if item in self.items:
+                self.preferred[item] = self.items.index(item)
+            else:
+                del self.preferred[item]
+        if self.primary == src:
+            self.primary = self.preferred.get(item, next(iter(self.preferred.values()), -1))
 
     def transfer(self, src, dst, one):
         if not slot(src) or not slot(dst) or src == dst or not self.slots[src]:
             return False
-        n = 1 if one else self.slots[src]
-        self.slots[src] -= n
-        self.slots[dst] += n
-        if self.primary == src and not self.slots[src]:
-            self.primary = dst
+        item, other = self.items[src], self.items[dst]
+        if other and other != item:
+            if one:
+                return False
+            self.items[src], self.items[dst] = other, item
+            self.slots[src], self.slots[dst] = self.slots[dst], self.slots[src]
+            if self.preferred[other] == dst:
+                self.preferred[other] = src
+            if self.preferred[item] == src:
+                self.preferred[item] = dst
+            if self.primary in (src, dst):
+                self.primary = dst if self.primary == src else src
+        else:
+            n = 1 if one else self.slots[src]
+            self.items[dst] = item
+            self.slots[dst] += n
+            if self.slots[src] == n and self.preferred[item] == src:
+                self.preferred[item] = dst
+                if self.primary == src:
+                    self.primary = dst
+            self.remove(src, n)
         return True
+
+    def stop_mining(self):
+        self.vein = self.next_hit = None
 
     def move(self, msg, now):
         x, z, yaw = msg.get("x"), msg.get("z"), msg.get("yaw")
@@ -118,7 +169,7 @@ class Player:
             return False
         self.allowance -= distance
         if distance > 0.0001:
-            self.next_hit = None
+            self.stop_mining()
             self.walk_until = now + 0.12
         self.x, self.z, self.yaw = x, z, yaw
         self.dirty = True
@@ -129,7 +180,7 @@ class World:
     def __init__(self, path):
         self.db = sqlite3.connect(path)
         version = self.db.execute("PRAGMA user_version").fetchone()[0]
-        if version not in (0, 1, 2):
+        if version not in (0, 1, 2, 3):
             raise RuntimeError("Unrecognized world database version")
         if version:
             # Keep the previous session's state, including any uncheckpointed WAL pages.
@@ -151,9 +202,22 @@ class World:
                 PRAGMA user_version=2;
                 COMMIT;
             """)
+        if version < 3:
+            self.db.executescript("""
+                BEGIN;
+                ALTER TABLE piles ADD COLUMN item TEXT NOT NULL DEFAULT 'lunar_ore';
+                ALTER TABLE inventory ADD COLUMN receiving INTEGER NOT NULL DEFAULT 0;
+                UPDATE inventory SET receiving=1
+                    WHERE slot=(SELECT preferred FROM characters WHERE id=inventory.owner);
+                PRAGMA user_version=3;
+                COMMIT;
+            """)
+        self.veins = {1: Vein(1, SPIRE, LUNAR, 1, 10), 2: Vein(2, METEOR, IRON, 2, 15)}
         with self.db:
-            self.db.execute("INSERT OR IGNORE INTO vein VALUES(1,?,0)", (random.randint(3, 5),))
-        self.left, self.returns = self.db.execute("SELECT remaining,returns_at FROM vein WHERE id=1").fetchone()
+            for v in self.veins.values():
+                self.db.execute("INSERT OR IGNORE INTO vein VALUES(?,?,0)", (v.id, random.randint(3, 5)))
+                v.left, v.returns = self.db.execute("SELECT remaining,returns_at FROM vein WHERE id=?",
+                                                   (v.id,)).fetchone()
         self.online = {}
         self.last_save = time.monotonic()
 
@@ -177,16 +241,21 @@ class World:
         if row[0] in self.online:
             return None
         p = Player(row, writer)
-        for index, item, amount in self.db.execute("SELECT slot,item,amount FROM inventory WHERE owner=?", (p.id,)):
-            if item != "lunar_ore":
+        for index, item, amount, receiving in self.db.execute(
+                "SELECT slot,item,amount,receiving FROM inventory WHERE owner=?", (p.id,)):
+            if item not in (LUNAR, IRON):
                 raise ValueError("Unsupported item in saved inventory")
-            p.slots[index] = amount
+            p.slots[index], p.items[index] = amount, item
+            if receiving:
+                p.preferred[item] = index
+        if set(p.preferred) != set(p.items) - {None}:
+            raise ValueError("Missing receiving stack")
         if (not any(p.slots) and p.primary != -1) or (any(p.slots) and
-                (not slot(p.primary) or not p.slots[p.primary])):
+                p.primary not in p.preferred.values()):
             raise ValueError("Invalid saved stack")
         self.online[p.id] = p
         p.send("welcome", id=p.id, **p.position(), **p.pack(), bay=p.bay, folded=p.folded,
-               available=self.left > 0, piles=self.piles(), mining=mining_progress(p.mining_xp))
+               veins=[v.state() for v in self.veins.values()], piles=self.piles(), mining=mining_progress(p.mining_xp))
         return p
 
     def leave(self, p):
@@ -200,12 +269,13 @@ class World:
         p.dirty = False
         if inventory:
             self.db.execute("DELETE FROM inventory WHERE owner=?", (p.id,))
-            self.db.executemany("INSERT INTO inventory VALUES(?,?,'lunar_ore',?)",
-                                [(p.id, i, n) for i, n in enumerate(p.slots) if n])
+            self.db.executemany("INSERT INTO inventory(owner,slot,item,amount,receiving) VALUES(?,?,?,?,?)",
+                                [(p.id, i, p.items[i], n, p.preferred[p.items[i]] == i)
+                                 for i, n in enumerate(p.slots) if n])
 
     def piles(self):
-        return [dict(id=i, x=x, z=z, amount=n) for i, x, z, n in
-                self.db.execute("SELECT id,x,z,amount FROM piles")]
+        return [dict(id=i, x=x, z=z, amount=n, item=item) for i, x, z, n, item in
+                self.db.execute("SELECT id,x,z,amount,item FROM piles")]
 
     def broadcast(self, kind, **fields):
         for p in self.online.values():
@@ -222,13 +292,19 @@ class World:
                 with self.db:
                     self.checkpoint(p)
         elif kind == "mine":
-            distance = math.hypot(p.x - SPIRE[0], p.z - SPIRE[1])
-            if not self.left or not 1.0 <= distance <= 2.5:
-                p.send("stop", available=self.left > 0)
-            elif p.next_hit is None:
+            key = msg.get("vein", 1)
+            vein = self.veins.get(key) if type(key) is int else None
+            if not vein or not vein.left or not 1.0 <= math.dist((p.x, p.z), vein.center) <= 2.5:
+                p.stop_mining()
+                p.send("stop", **(vein.state() if vein else {}))
+            elif mining_progress(p.mining_xp)["level"] < vein.level:
+                p.stop_mining()
+                p.send("stop", required=vein.level, **vein.state())
+            elif p.vein is not vein:
+                p.vein = vein
                 p.next_hit = now + FIRST_HIT
         elif kind == "stop":
-            p.next_hit = None
+            p.stop_mining()
         elif kind in ("split", "move_stack"):
             with self.db:
                 if p.transfer(msg.get("src"), msg.get("dst"), kind == "split"):
@@ -247,62 +323,73 @@ class World:
             return
         if not coordinate(x) or not coordinate(z) or math.hypot(x - p.x, z - p.z) > 1.05:
             return
+        item = p.items[src]
         n = p.slots[src] if msg["all"] else 1
+        nearby = next((a for a in self.piles() if math.hypot(a["x"] - x, a["z"] - z) < 0.45), None)
+        if nearby and nearby["item"] != item:
+            p.send("blocked")
+            return
         with self.db:
             p.remove(src, n)
             self.checkpoint(p, True)
-            nearby = next((a for a in self.piles() if math.hypot(a["x"] - x, a["z"] - z) < 0.45), None)
             if nearby:
                 self.db.execute("UPDATE piles SET amount=amount+? WHERE id=?", (n, nearby["id"]))
             else:
-                self.db.execute("INSERT INTO piles(x,z,amount) VALUES(?,?,?)", (x, z, n))
-        self.notify_transfer(p, "dropped", n)
+                self.db.execute("INSERT INTO piles(x,z,amount,item) VALUES(?,?,?,?)", (x, z, n, item))
+        self.notify_transfer(p, "dropped", n, item)
 
     def take(self, p, key):
         if type(key) is not int or not 0 < key < 2**63:
             return
         with self.db:
-            row = self.db.execute("SELECT x,z,amount FROM piles WHERE id=?", (key,)).fetchone()
+            row = self.db.execute("SELECT x,z,amount,item FROM piles WHERE id=?", (key,)).fetchone()
             if not row or math.hypot(p.x - row[0], p.z - row[1]) > 1.3:
                 return
+            if not p.add(row[2], row[3]):
+                p.send("full")
+                return
             self.db.execute("DELETE FROM piles WHERE id=?", (key,))
-            p.add(row[2])
             self.checkpoint(p, True)
-        self.notify_transfer(p, "taken", row[2])
+        self.notify_transfer(p, "taken", row[2], row[3])
 
-    def notify_transfer(self, actor, kind, amount):
+    def notify_transfer(self, actor, kind, amount, item):
         # Update both sides of a transfer in one frame, without sharing a player's pack.
         piles = self.piles()
-        actor.send(kind, **actor.pack(), amount=amount, piles=piles)
+        actor.send(kind, **actor.pack(), item=item, amount=amount, piles=piles)
         for player in self.online.values():
             if player is not actor:
                 player.send("piles", piles=piles)
 
     def tick(self, now, wall):
-        if not self.left and wall >= self.returns:
-            self.left, self.returns = random.randint(3, 5), 0
-            with self.db:
-                self.db.execute("UPDATE vein SET remaining=?, returns_at=0 WHERE id=1", (self.left,))
-            self.broadcast("vein", available=True)
+        for vein in self.veins.values():
+            if not vein.left and wall >= vein.returns:
+                vein.left, vein.returns = random.randint(3, 5), 0
+                with self.db:
+                    self.db.execute("UPDATE vein SET remaining=?, returns_at=0 WHERE id=?", (vein.left, vein.id))
+                self.broadcast("vein", **vein.state())
         for p in self.online.values():
             if p.next_hit is None or now < p.next_hit:
                 continue
+            vein = p.vein
             with self.db:
-                self.left -= 1
-                p.add(1)
-                p.mining_xp += LUNAR_ORE_XP
+                if not p.add(1, vein.item):
+                    p.stop_mining()
+                    p.send("full", **vein.state())
+                    continue
+                vein.left -= 1
+                p.mining_xp += vein.xp
                 self.checkpoint(p, True)
-                if self.left == 0:
-                    self.returns = wall + REFILL
-                self.db.execute("UPDATE vein SET remaining=?, returns_at=? WHERE id=1",
-                                (self.left, self.returns))
-            p.send("strike", **p.pack(), available=self.left > 0, mining=mining_progress(p.mining_xp))
+                if vein.left == 0:
+                    vein.returns = wall + REFILL
+                self.db.execute("UPDATE vein SET remaining=?, returns_at=? WHERE id=?",
+                                (vein.left, vein.returns, vein.id))
+            p.send("strike", **p.pack(), **vein.state(), mining=mining_progress(p.mining_xp))
             p.next_hit += SWING
-            if self.left == 0:
+            if vein.left == 0:
                 for miner in self.online.values():
-                    miner.next_hit = None
-                self.broadcast("vein", available=False)
-                break
+                    if miner.vein is vein:
+                        miner.stop_mining()
+                self.broadcast("vein", **vein.state())
         if now - self.last_save >= 1.0:
             with self.db:
                 for p in self.online.values():

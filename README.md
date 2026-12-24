@@ -4,11 +4,17 @@ A low-poly space RPG prototype in Godot 4.7.2.
 
 ![The first colonist in the lunar test scene](docs/colonist-on-moon.png)
 
+## Step 1.4.15 · Meteoric iron
+
+Mine five pieces of lunar ore to reach **Mining Level 2** at 50 XP. Look for the wide rock with rust-red seams by the large crater, west of the blue-gray lunar rock. Left-click it to mine **meteoric iron** for **15 XP per piece** at the usual swing speed. At Level 1, clicking it tells you the requirement without moving your pilot.
+
+Both pilots share each deposit. Each rock refills independently 15 seconds after it runs out. Iron and lunar ore have distinct icons, stacks and ground piles. Drag one ore onto the other in the Space Pack to swap their slots. The folded pack shows the total of the most recently collected ore across both bays.
+
 ## Step 1.4.14 · Mining XP
 
 Mining a piece of lunar ore earns **10 XP**. A cyan number rises above your pilot when the server confirms a hit. The upper-right tracker shows your Mining level, lifetime XP and how much more you need. The bar fills for the current level, flashes gold when you level up and fades away four seconds after you stop mining.
 
-| Mining level | Total XP | Pieces mined |
+| Mining level | Total XP | Pieces if mining only lunar ore |
 | --- | ---: | ---: |
 | 1 | 0 | 0 |
 | 2 | 50 | 5 |
@@ -22,7 +28,7 @@ Each pilot starts at Level 1 and keeps any existing ore. XP stays with the miner
 
 On Mac, press **F5** in Godot to play one pilot. To start two together, close existing game windows and double-click [Play Together.command](Play%20Together.command) in Finder. Click the window you want to control. The other pilot has a blue name above their head.
 
-Both pilots can walk, mine the same vein and pick up each other's dropped crystals. A single piece goes to one pilot. The server remembers each character's exact Space Pack slots, preferred stack, active bay, folded state, position and facing. Each character comes back idle. Loose ore and the vein's refill time also survive a restart.
+Both pilots can walk, mine the same vein and pick up each other's dropped ore. A single piece goes to one pilot. The server remembers each character's exact Space Pack slots, preferred stack for each ore, active bay, folded state, position and facing. Each character comes back idle. Loose ore and each vein's refill time also survive a restart.
 
 ### Running the test world
 
@@ -40,12 +46,12 @@ This is a development world for one Mac. Movement and rock collision still run i
 
 Each bay has one continuous grid of 20 slots. Hold the left mouse button to drag a stack. Move over the other bay's tab to open it, or release on that tab to use its first free slot.
 
-- **Split** by right-clicking an empty slot while dragging. Each right-click puts one piece in that slot, even if it already holds ore. Release there to leave the rest in its original slot, or keep dragging the remainder elsewhere.
+- **Split** by right-clicking an empty slot or matching stack while dragging. Each right-click puts one piece in that slot. Release there to leave the rest in its original slot, or keep dragging the remainder elsewhere.
 - **Merge** by dragging one stack onto another of the same kind and releasing the left button.
-- **Drop** the held stack by releasing over the game world. Left-click the crystals by your boots to pick them up. Nearby drops share a pile.
+- **Drop** the held stack by releasing over the game world. Left-click the ore by your boots to pick it up. Nearby drops of the same ore share a pile.
 - **Cancel** with Esc. Pieces already placed stay where you put them.
 
-Right-click or Control-click a stack without dragging to **Examine**, **Drop one**, or **Drop all**. These actions apply only to that stack. The folded Space Pack shows the total across both bays.
+Right-click or Control-click a stack without dragging to **Examine**, **Drop one**, or **Drop all**. These actions apply only to that stack.
 
 ## Step 1.4.10 · Left-click mining
 

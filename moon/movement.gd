@@ -1,6 +1,7 @@
 extends Node3D
 ## Move to a clicked point on the moon or steer directly with WASD.
 
+const Cargo := preload("res://pack/cargo.gd")
 const MoonClient := preload("res://net/client.gd")
 const Boulder := preload("res://moon/boulder.gd")
 const CameraRig := preload("res://moon/camera_rig.gd")
@@ -27,6 +28,8 @@ const STRIKE_REACH := 1.0
 const STRIKE_TIME := 53.0 / 60.0
 
 var _session: MoonClient
+var _veins: Dictionary[int, Boulder] = {}
+var _iron_chips := StandardMaterial3D.new()
 var _navigation := RockNavigation.new()
 var _click_mesh := TriangleMesh.new()
 var _interactive_faces: Dictionary[int, Boulder] = {}
@@ -55,10 +58,15 @@ var _strike_pending := false
 
 
 func _ready() -> void:
+	_iron_chips.albedo_color = Color("f06e3f")
+	_iron_chips.emission_enabled = true
+	_iron_chips.emission = Color("682313")
 	# Pick the visible surface of each rock instead of the ground behind it.
 	var faces: PackedVector3Array = $Surface.mesh.get_faces()
 	for child in get_children():
 		if child is Boulder:
+			if child.has_vein():
+				_veins[child.vein_id] = child
 			var rock_faces: PackedVector3Array = child.transform * child.mesh.get_faces()
 			_navigation.add_rock(rock_faces)
 			if child.has_vein() or not child.description.is_empty():
@@ -144,11 +152,10 @@ func _on_message(data: Dictionary) -> void:
 		return
 	if data.has("piles"):
 		_sync_piles(data.piles)
+	for state in data.get("veins", []):
+		_sync_vein(state)
 	if data.has("available"):
-		$Spire.sync_availability(data.available)
-		if not data.available and _mining_target and _animation.current_animation != &"Mine":
-			_cancel_route()
-			_show_message("The vein is empty.")
+		_sync_vein(data)
 	match data.type:
 		"welcome":
 			get_window().title = "Astro Void · Pilot %d" % _session.pilot_id
@@ -166,14 +173,35 @@ func _on_message(data: Dictionary) -> void:
 			_cancel_route()
 			_restore_position(data)
 		"strike":
+			var before := _mining_hud.level
 			_mining_hud.award(data.mining)
-			_confirm_strike(data.available)
+			_confirm_strike(data.available, _veins[int(data.get("vein", 1))].item)
+			if before < 2 and _mining_hud.level >= 2:
+				_show_message("Mining level 2! You can now mine meteoric iron.")
 		"stop":
 			_cancel_route()
+			if data.has("required"):
+				_show_message("You need Mining level %d to mine meteoric iron." % data.required)
+		"full":
+			if data.has("vein"):
+				_cancel_route()
+			_show_message("Your Space Pack is full.")
+		"blocked":
+			_show_message("There's no room to drop ore here.")
 		"dropped":
-			_confirm_drop(int(data.amount))
+			_confirm_drop(int(data.amount), Cargo.ITEMS[data.item])
 		"taken":
-			_show_message("You pick up lunar ore × %d." % data.amount)
+			_show_message("You pick up %s × %d." % [Cargo.ITEMS[data.item].to_lower(), data.amount])
+
+
+func _sync_vein(state: Dictionary) -> void:
+	var rock: Boulder = _veins.get(int(state.get("vein", 1)))
+	if not rock:
+		return
+	rock.sync_availability(state.available)
+	if not state.available and _mining_target == rock and _animation.current_animation != &"Mine":
+		_cancel_route()
+		_show_message("The vein is empty.")
 
 
 func _request_transfer(source: int, destination: int, one: bool) -> void:
@@ -197,6 +225,7 @@ func _sync_piles(piles: Array) -> void:
 				continue
 			pile = OrePile.new()
 			pile.pile_id = id
+			pile.item = Cargo.ITEMS[state.item]
 			pile.position = hit.position
 			_drops.add_child(pile)
 		pile.amount = int(state.amount)
@@ -259,6 +288,8 @@ func _mine(point: Vector2, rock: Boulder) -> void:
 		return
 	if rock.is_depleted():
 		_show_message("The vein is empty.")
+	elif _mining_hud.level < rock.required_level:
+		_show_message("You need Mining level %d to mine %s." % [rock.required_level, rock.item.to_lower()])
 	elif _mining_target != rock:
 		_start_mining(rock)
 	# Repeated clicks confirm the target without restarting a swing.
@@ -266,7 +297,7 @@ func _mine(point: Vector2, rock: Boulder) -> void:
 
 
 func _start_mining(rock: Boulder) -> void:
-	if not _pack.can_store_ore():
+	if not _pack.can_store_ore(rock.item):
 		_show_message("Your Space Pack is full.")
 		return
 
@@ -287,6 +318,20 @@ func _start_mining(rock: Boulder) -> void:
 	if hit.is_empty() or _interactive_faces.get(hit.face_index) != rock:
 		return
 	var stand: Vector3 = hit.position - right * STRIKE_RIGHT - forward * STRIKE_REACH
+	# At the crater rim the ground at the boots can differ from the estimate.
+	# Sample it again so the pick meets the same face on an uphill swing.
+	for attempt in 2:
+		var floor_at_boots := _ground.intersect_ray(stand + Vector3.UP * 5.0, Vector3.DOWN)
+		if floor_at_boots.is_empty():
+			return
+		var height: float = floor_at_boots.position.y + STRIKE_HEIGHT - BOOT_INSET
+		if absf(height - origin.y) < 0.01:
+			break
+		origin.y = height
+		hit = _click_mesh.intersect_ray(origin, forward)
+		if hit.is_empty() or _interactive_faces.get(hit.face_index) != rock:
+			return
+		stand = hit.position - right * STRIKE_RIGHT - forward * STRIKE_REACH
 	var start := Vector2(_player.position.x, _player.position.z)
 	var goal := Vector2(stand.x, stand.z)
 	if start.distance_to(goal) < 0.02:
@@ -297,6 +342,7 @@ func _start_mining(rock: Boulder) -> void:
 	_cancel_route()
 	_route = path
 	_mining_target = rock
+	_chips.material_override = _iron_chips if rock.item == Cargo.METEORIC_IRON else null
 	_chips.position = hit.position - forward * 0.04
 	_chips.direction = (Vector3.UP - forward).normalized()
 
@@ -308,23 +354,23 @@ func _update_strike() -> void:
 	var elapsed := _animation.current_animation_position
 	if not _session and _strike_pending and elapsed >= STRIKE_TIME:
 		_strike_pending = false
-		if not _pack.can_store_ore():
+		if not _pack.can_store_ore(_mining_target.item):
 			_stop_mining()
 			_show_message("Your Space Pack is full.")
 			return
 		if _mining_target.take_ore():
-			_pack.store_ore()
-			_confirm_strike(_mining_target.has_ore())
+			_pack.store_ore(1, _mining_target.item)
+			_confirm_strike(_mining_target.has_ore(), _mining_target.item)
 	_orbit.update_swing(elapsed, STRIKE_TIME, _animation.current_animation_length,
 			_mining_target.is_depleted())
 
 
-func _confirm_strike(available: bool) -> void:
+func _confirm_strike(available: bool, item: StringName) -> void:
 	_chips.restart()
 	if available:
-		_show_message("You collect a piece of lunar ore.")
+		_show_message("You collect a piece of %s." % item.to_lower())
 	else:
-		_show_message("You collect the last piece of lunar ore. The vein is empty.")
+		_show_message("You collect the last piece of %s. The vein is empty." % item.to_lower())
 
 
 func _finish_swing(action: StringName) -> void:
@@ -362,13 +408,16 @@ func _open_ore_options(point: Vector2, slot: int) -> void:
 
 
 func _refresh_ore_count() -> void:
-	$OreMenu/Rows/Heading.text = "Lunar ore × %d" % _pack.cargo.count_at(_ore_slot)
+	$OreMenu/Rows/Heading.text = "%s × %d" % [_pack.cargo.item_at(_ore_slot), _pack.cargo.count_at(_ore_slot)]
 
 
 func _examine_ore() -> void:
 	_ore_menu.hide()
 	var amount := _pack.cargo.count_at(_ore_slot)
-	_show_message("Lunar ore × %d. Silver threads run through the blue crystals." % amount)
+	if _pack.cargo.item_at(_ore_slot) == Cargo.METEORIC_IRON:
+		_show_message("Meteoric iron × %d. A dark metal flecked with rust." % amount)
+	else:
+		_show_message("Lunar ore × %d. Silver threads run through the blue crystals." % amount)
 
 
 func _drop_selected_ore(whole_stack: bool) -> void:
@@ -377,13 +426,16 @@ func _drop_selected_ore(whole_stack: bool) -> void:
 
 
 func _drop_ore(slot: int, whole_stack := true) -> void:
+	var item := _pack.cargo.item_at(slot)
+	if item.is_empty():
+		return
 	var amount := _pack.cargo.count_at(slot) if whole_stack else 1
 	# Aim just to the left of the boots in camera space. Try another side at a wall.
 	var start := Vector2(_player.position.x, _player.position.z)
 	var offset := Vector2(-0.78, 0.18).rotated(-_rig.rotation.y)
 	for turn in [0, 2, -1, 1]:
 		var goal := _navigation.slide(start, offset.rotated(turn * PI / 2.0)).clampf(-LIMIT, LIMIT)
-		if goal.distance_to(start) < 0.55:
+		if goal.distance_to(start) < 0.55 or _blocked_drop(goal, item):
 			continue
 		var ground := _ground.intersect_ray(Vector3(goal.x, 5.0, goal.y), Vector3.DOWN)
 		if ground.is_empty():
@@ -392,25 +444,33 @@ func _drop_ore(slot: int, whole_stack := true) -> void:
 			_session.send_position()
 			_session.send({"type": "drop", "slot": slot, "all": whole_stack, "x": goal.x, "z": goal.y})
 		elif _pack.remove_ore(slot, amount):
-			_place_ore(ground.position, amount)
-			_confirm_drop(amount)
+			_place_ore(ground.position, amount, item)
+			_confirm_drop(amount, item)
 		return
 	_show_message("There's no room to drop ore here.")
 
 
-func _confirm_drop(amount: int) -> void:
-	if amount == 1:
-		_show_message("You drop one piece of lunar ore.")
-	else:
-		_show_message("You drop %d pieces of lunar ore." % amount)
-
-
-func _place_ore(point: Vector3, amount: int) -> void:
+func _blocked_drop(goal: Vector2, item: StringName) -> bool:
 	for pile: OrePile in _drops.get_children():
-		if pile.position.distance_to(point) < 0.45:
+		if pile.item != item and Vector2(pile.position.x, pile.position.z).distance_to(goal) < 0.55:
+			return true
+	return false
+
+
+func _confirm_drop(amount: int, item: StringName) -> void:
+	if amount == 1:
+		_show_message("You drop one piece of %s." % item.to_lower())
+	else:
+		_show_message("You drop %d pieces of %s." % [amount, item.to_lower()])
+
+
+func _place_ore(point: Vector3, amount: int, item := Cargo.LUNAR_ORE) -> void:
+	for pile: OrePile in _drops.get_children():
+		if pile.item == item and pile.position.distance_to(point) < 0.45:
 			pile.amount += amount
 			return
 	var pile := OrePile.new()
+	pile.item = item
 	pile.position = point
 	pile.amount = amount
 	_drops.add_child(pile)
@@ -433,7 +493,7 @@ func _pick_ore(point: Vector2, hit: Dictionary) -> OrePile:
 
 
 func _take_ore(point: Vector2, pile: OrePile) -> void:
-	if not _pack.can_store_ore():
+	if not _pack.can_store_ore(pile.item):
 		_show_message("Your Space Pack is full.")
 		return
 	_cancel_route()
@@ -452,8 +512,8 @@ func _collect(pile: OrePile) -> void:
 		_session.send_position()
 		_session.send({"type": "take", "id": pile.pile_id})
 		return
-	if _pack.store_ore(pile.amount):
-		_show_message("You pick up lunar ore × %d." % pile.amount)
+	if _pack.store_ore(pile.amount, pile.item):
+		_show_message("You pick up %s × %d." % [pile.item.to_lower(), pile.amount])
 		pile.free()
 	else:
 		_show_message("Your Space Pack is full.")
@@ -525,7 +585,7 @@ func _process(delta: float) -> void:
 		_animation.play(&"Mine", 0.10)
 		if _session:
 			_session.send_position()
-			_session.send({"type": "mine"})
+			_session.send({"type": "mine", "vein": _mining_target.vein_id})
 
 	# Keep the player centered horizontally and soften height changes at crater rims.
 	_rig.position.x = _player.position.x
