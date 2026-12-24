@@ -4,11 +4,13 @@ A low-poly space RPG prototype in Godot 4.7.2.
 
 ![The first colonist in the lunar test scene](docs/colonist-on-moon.png)
 
-## Step 1.4.7 · Mine lunar ore
+## Step 1.4.8 · Continuous mining
 
-Right-click the tall blue-gray rock to the right of the starting position and choose **Mine rock**. The colonist approaches the near side, faces the stone and swings the pick once. Blue chips mark the impact. When the swing finishes, a message in the bottom-left confirms the ore.
+Right-click the tall blue-gray rock to the right of the starting position and choose **Mine rock** once. The colonist walks over and keeps swinging until the vein is empty. The open blue ring above the rock fills toward the next strike and flashes gold on impact. Each hit releases blue chips and confirms one piece of lunar ore in the bottom-left corner.
 
-Press **WASD** or click another destination to cancel the approach or swing. You can rotate the camera and use **Examine rock** without interrupting mining. Each selection gives one swing. Ore is only reported in the message for this playtest. Inventory and XP come later.
+Each fresh vein has a hidden, variable yield. Once the rock turns gray, mining stops and **Mine rock** is disabled until the vein returns 15 seconds later.
+
+Press **WASD** or click a destination to stop. Completed hits count and the vein retains its remaining ore. You can rotate the camera or choose **Examine rock** without interrupting mining. Ore is only reported in the message for this playtest. Inventory and XP come later.
 
 ## Step 1.4.6 · Examine a rock
 

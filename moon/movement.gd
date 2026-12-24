@@ -4,6 +4,7 @@ extends Node3D
 const Boulder := preload("res://moon/boulder.gd")
 const CameraRig := preload("res://moon/camera_rig.gd")
 const ClickMarker := preload("res://moon/click_marker.gd")
+const MiningOrbit := preload("res://moon/mining_orbit.gd")
 const RockNavigation := preload("res://moon/rock_navigation.gd")
 const RockMenu := preload("res://moon/rock_menu.gd")
 const SPEED := 3.0  # World units per second.
@@ -31,6 +32,7 @@ var _strike_pending := false
 @onready var _animation: AnimationPlayer = $Colonist/AnimationPlayer
 @onready var _pickaxe: MeshInstance3D = $Colonist/Rig/Skeleton3D/LunarPick
 @onready var _chips: CPUParticles3D = $RockChips
+@onready var _orbit: MiningOrbit = $MiningOrbit
 @onready var _rig: CameraRig = $CameraRig
 @onready var _marker: ClickMarker = $ClickMarker
 @onready var _menu: RockMenu = $RockMenu
@@ -47,7 +49,7 @@ func _ready() -> void:
 		if child is Boulder:
 			var rock_faces: PackedVector3Array = child.transform * child.mesh.get_faces()
 			_navigation.add_rock(rock_faces)
-			if child.mineable or not child.description.is_empty():
+			if child.has_vein() or not child.description.is_empty():
 				var first_face := faces.size() / 3
 				for i in rock_faces.size() / 3:
 					_interactive_faces[first_face + i] = child
@@ -58,7 +60,8 @@ func _ready() -> void:
 	_menu.walk_requested.connect(_walk_to)
 	_menu.mine_requested.connect(_mine)
 	_menu.examine_requested.connect(_examine)
-	_animation.animation_finished.connect(_finish_mining)
+	_animation.mixer_applied.connect(_update_strike)
+	_animation.animation_finished.connect(_finish_swing)
 	_pickaxe.hide()
 
 	# Use this frame's camera yaw, even while turning and walking together.
@@ -107,7 +110,7 @@ func _walk_to(point: Vector2, goal: Vector2) -> void:
 
 
 func _mine(point: Vector2, rock: Boulder) -> void:
-	if _mining_target == rock:
+	if not rock.has_ore() or _mining_target == rock:
 		return
 
 	# Sample the ground on the near side. The player may still be on a
@@ -142,22 +145,40 @@ func _mine(point: Vector2, rock: Boulder) -> void:
 	_chips.direction = (Vector3.UP - forward).normalized()
 
 
-func _swing_pick() -> void:
-	if _animation.current_animation != &"Mine":
-		_pickaxe.show()
-		_animation.play(&"Mine", 0.10)
-		_strike_pending = true
-	elif _strike_pending and _animation.current_animation_position >= STRIKE_TIME:
+func _update_strike() -> void:
+	# The animation drives both the hit and the UI, including at low frame rates.
+	if not _mining_target or _animation.current_animation != &"Mine":
+		return
+	var elapsed := _animation.current_animation_position
+	if _strike_pending and elapsed >= STRIKE_TIME:
 		_strike_pending = false
-		_chips.restart()
+		if _mining_target.take_ore():
+			_chips.restart()
+			if _mining_target.has_ore():
+				_show_message("You collect a piece of lunar ore.")
+			else:
+				_show_message("You collect the last piece of lunar ore. The vein is empty.")
+	_orbit.update_swing(elapsed, STRIKE_TIME, _animation.current_animation_length,
+			_mining_target.is_depleted())
 
 
-func _finish_mining(action: StringName) -> void:
-	if action == &"Mine" and _mining_target:
-		_mining_target = null
-		_pickaxe.hide()
-		_animation.play(&"RESET", 0.0, 0.0)
-		_show_message("You collect a piece of lunar ore.")
+func _finish_swing(action: StringName) -> void:
+	if action != &"Mine" or not _mining_target:
+		return
+	if _mining_target.has_ore():
+		_strike_pending = true
+		_animation.play(&"Mine", 0.0)
+	else:
+		_stop_mining()
+
+
+func _stop_mining() -> void:
+	_mining_target = null
+	_strike_pending = false
+	_orbit.hide()
+	_pickaxe.hide()
+	if _animation.assigned_animation == &"Mine":
+		_animation.play(&"RESET", 0.10, 0.0)
 
 
 func _examine(point: Vector2, description: String) -> void:
@@ -184,10 +205,8 @@ func _cancel_route() -> void:
 		return
 	_route.clear()
 	_marker.clear()
-	_mining_target = null
-	if _animation.current_animation == &"Mine":
-		_pickaxe.hide()
-		_animation.play(&"RESET", 0.10, 0.0)
+	if _mining_target:
+		_stop_mining()
 
 
 func _process(delta: float) -> void:
@@ -221,8 +240,12 @@ func _process(delta: float) -> void:
 	_update_walk(moving)
 	var yaw := rotate_toward(_player.rotation.y, _facing, TURN_RATE * delta)
 	_player.rotation.y = wrapf(yaw, -PI, PI)
-	if at_rock and not moving and is_zero_approx(angle_difference(yaw, _facing)):
-		_swing_pick()
+	if at_rock and not moving and _animation.current_animation != &"Mine" \
+			and is_zero_approx(angle_difference(yaw, _facing)):
+		_pickaxe.show()
+		_orbit.begin(_mining_target)
+		_strike_pending = true
+		_animation.play(&"Mine", 0.10)
 
 	# Keep the player centered horizontally and soften height changes at crater rims.
 	_rig.position.x = _player.position.x

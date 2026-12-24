@@ -1,14 +1,21 @@
 @tool
 extends MeshInstance3D
 
+signal availability_changed
+
 enum Shape { SHELF, SPIRE, SHARD }
+const REFILL_SECONDS := 15.0
+
 @export var description := ""
-@export var mineable := false
+## Inclusive range rolled once per fresh vein. Zero leaves an ordinary rock.
+@export var ore_yield := Vector2i.ZERO
 @export var shape := Shape.SHELF:
 	set(value):
 		shape = value
 		if is_node_ready():
 			_build()
+
+var _ore_left := 0
 
 
 # Keep generated geometry out of the scene file when saving in the editor.
@@ -18,7 +25,39 @@ func _validate_property(property: Dictionary) -> void:
 
 
 func _ready() -> void:
+	if has_vein() and not Engine.is_editor_hint():
+		_refill()
+	else:
+		_build()
+
+
+func has_vein() -> bool:
+	return ore_yield.y > 0
+
+
+func has_ore() -> bool:
+	return _ore_left > 0
+
+
+func is_depleted() -> bool:
+	return has_vein() and not has_ore()
+
+
+func take_ore() -> bool:
+	if not has_ore():
+		return false
+	_ore_left -= 1
+	if is_depleted():
+		_build()
+		availability_changed.emit()
+		get_tree().create_timer(REFILL_SECONDS, false).timeout.connect(_refill)
+	return true
+
+
+func _refill() -> void:
+	_ore_left = randi_range(clampi(ore_yield.x, 1, ore_yield.y), ore_yield.y)
 	_build()
+	availability_changed.emit()
 
 
 # Each horizontal section describes height, two radii and a lateral offset.
@@ -58,6 +97,9 @@ func _build() -> void:
 			tint = Color("8e8376")
 			sides = 6
 
+	# Tint changes only when empty. Keep the seeded geometry identical for picking.
+	if is_depleted() and not Engine.is_editor_hint():
+		tint = Color("494745")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 84 + shape
 	var stone := SurfaceTool.new()

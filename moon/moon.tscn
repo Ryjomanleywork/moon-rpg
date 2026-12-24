@@ -9,6 +9,7 @@
 [ext_resource type="Script" path="res://moon/click_marker.gd" id="7_marker"]
 [ext_resource type="FontFile" path="res://fonts/Jersey10-Regular.ttf" id="8_pixel"]
 [ext_resource type="Script" path="res://moon/rock_menu.gd" id="9_menu"]
+[ext_resource type="Script" path="res://moon/mining_orbit.gd" id="10_orbit"]
 
 [sub_resource type="ShaderMaterial" id="Material_stars"]
 shader = ExtResource("3_stars")
@@ -89,11 +90,13 @@ content_margin_bottom = 1.0
 default_font = ExtResource("8_pixel")
 default_font_size = 22
 Button/colors/font_color = Color(1, 0.98, 0.92, 1)
+Button/colors/font_disabled_color = Color(0.59, 0.63, 0.69, 1)
 Button/colors/font_hover_color = Color(1, 0.86, 0.32, 1)
 Button/colors/font_pressed_color = Color(1, 0.86, 0.32, 1)
 Button/colors/font_outline_color = Color(0, 0, 0, 0.75)
 Button/constants/outline_size = 2
 Button/styles/normal = SubResource("Style_action")
+Button/styles/disabled = SubResource("Style_action")
 Button/styles/hover = SubResource("Style_action")
 Button/styles/pressed = SubResource("Style_action")
 
@@ -140,7 +143,7 @@ position = Vector3(4.8, 0, -3.95)
 material_override = SubResource("Material_stone")
 script = ExtResource("2_boulder")
 description = "A thin blue vein runs through the dark stone."
-mineable = true
+ore_yield = Vector2i(3, 5)
 shape = 1
 
 [node name="Shard" type="MeshInstance3D" parent="."]
@@ -180,6 +183,10 @@ position = Vector3(0, 8.9, 12.7)
 rotation_degrees = Vector3(-30, 0, 0)
 current = true
 fov = 36.0
+
+[node name="MiningOrbit" type="Node2D" parent="."]
+visible = false
+script = ExtResource("10_orbit")
 
 [node name="ClickMarker" type="Node2D" parent="."]
 script = ExtResource("7_marker")

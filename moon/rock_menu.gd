@@ -22,14 +22,24 @@ func _ready() -> void:
 func open_at(point: Vector2, goal: Vector2, rock: Boulder) -> void:
 	_click = point
 	_goal = goal
-	_rock = rock
-	$Rows/Mine.visible = rock.mineable
+	if _rock != rock:
+		if _rock:
+			_rock.availability_changed.disconnect(_refresh_mine)
+		_rock = rock
+		_rock.availability_changed.connect(_refresh_mine)
+	$Rows/Mine.visible = rock.has_vein()
+	_refresh_mine()
 	$Rows/Examine.visible = not rock.description.is_empty()
 	show()
 	reset_size()
 	var bounds := get_viewport().get_visible_rect().grow(-3)
 	var top_left := point - Vector2(size.x * 0.5, 0)
 	position = top_left.round().clamp(bounds.position, bounds.end - size)
+
+
+func _refresh_mine() -> void:
+	# Keep the rows in place if the last strike lands with this menu open.
+	$Rows/Mine.disabled = not _rock.has_ore()
 
 
 func _walk() -> void:
@@ -44,7 +54,8 @@ func _mine() -> void:
 
 func _examine() -> void:
 	hide()
-	examine_requested.emit(_click, _rock.description)
+	var text := "The vein is empty." if _rock.is_depleted() else _rock.description
+	examine_requested.emit(_click, text)
 
 
 func _notification(what: int) -> void:
