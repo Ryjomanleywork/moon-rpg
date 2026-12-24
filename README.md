@@ -4,11 +4,15 @@ A low-poly space RPG prototype in Godot 4.7.2.
 
 ![The first colonist in the lunar test scene](docs/colonist-on-moon.png)
 
+## Step 1.4.6 · Inspect a rock
+
+Open `project.godot` in Godot and press **F5**. Hover over the tall blue-gray rock on the right of the starting view. When **Inspect rock** appears, left-click. A red X confirms the action. The colonist walks to the nearest side and faces the rock. A short description appears for four seconds.
+
+Click another destination or press **WASD** to cancel. The other two rocks still use the blue movement click.
+
 ## Step 1.4.5 · Click feedback
 
-Open `project.godot` in Godot and press **F5**. Left-click to move. A sky-blue X expands and breaks into four tips over 0.4 seconds. It stays where you clicked on the screen as the camera moves. Click again to restart the animation at the new point. Pressing **WASD** clears the X and cancels the route.
-
-Clicking a boulder still means walking to its edge. Red is reserved for interactions, which the current scene doesn't have yet.
+Left-click the ground to move. A sky-blue X expands and breaks into four tips over 0.4 seconds. It stays where you clicked on the screen as the camera moves. Click again to restart the animation at the new point. Pressing **WASD** clears the X and cancels the route.
 
 ## Step 1.4.4 · Rock collision and pathfinding
 
@@ -64,3 +68,7 @@ The camera follows and orbits the colonist. Hold either rotation key to sweep ar
 The ground spans 32 × 32 world units. The terrain and rocks use fixed seeds so the layout stays the same each time you open the scene.
 
 To inspect the lighting or framing, open [moon/moon.tscn](moon/moon.tscn) and select **Sun** or **CameraRig → InspectionCamera**.
+
+## Credits
+
+[Jersey 10](https://github.com/google/fonts/tree/main/ofl/jersey10) by the Soft Type Project Authors is included under the [SIL Open Font License 1.1](fonts/OFL.txt).

@@ -7,6 +7,7 @@
 [ext_resource type="PackedScene" path="res://characters/colonist.glb" id="5_colonist"]
 [ext_resource type="Script" path="res://moon/movement.gd" id="6_movement"]
 [ext_resource type="Script" path="res://moon/click_marker.gd" id="7_marker"]
+[ext_resource type="FontFile" path="res://fonts/Jersey10-Regular.ttf" id="8_pixel"]
 
 [sub_resource type="ShaderMaterial" id="Material_stars"]
 shader = ExtResource("3_stars")
@@ -32,6 +33,38 @@ ssao_light_affect = 0.6
 vertex_color_use_as_albedo = true
 vertex_color_is_srgb = true
 specular_mode = 2
+
+[sub_resource type="StyleBoxFlat" id="Style_text"]
+content_margin_left = 10.0
+content_margin_top = 3.0
+content_margin_right = 10.0
+content_margin_bottom = 4.0
+bg_color = Color(0.071, 0.086, 0.114, 0.94)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.42, 0.48, 0.55, 1)
+shadow_color = Color(0, 0, 0, 0.8)
+shadow_size = 1
+shadow_offset = Vector2(0, 1)
+anti_aliasing = false
+
+[sub_resource type="LabelSettings" id="Label_hint"]
+font = ExtResource("8_pixel")
+font_size = 22
+font_color = Color(1, 0.839, 0.396, 1)
+shadow_size = 1
+shadow_color = Color(0, 0, 0, 1)
+shadow_offset = Vector2(1, 1)
+
+[sub_resource type="LabelSettings" id="Label_text"]
+font = ExtResource("8_pixel")
+font_size = 24
+font_color = Color(0.996, 0.965, 0.863, 1)
+shadow_size = 1
+shadow_color = Color(0, 0, 0, 1)
+shadow_offset = Vector2(1, 1)
 
 [node name="Moon" type="Node3D"]
 script = ExtResource("6_movement")
@@ -62,6 +95,7 @@ script = ExtResource("2_boulder")
 position = Vector3(4.8, 0, -3.95)
 material_override = SubResource("Material_stone")
 script = ExtResource("2_boulder")
+description = "The rock vibrates faintly beneath your glove."
 shape = 1
 
 [node name="Shard" type="MeshInstance3D" parent="."]
@@ -86,3 +120,32 @@ fov = 36.0
 
 [node name="ClickMarker" type="Node2D" parent="."]
 script = ExtResource("7_marker")
+
+[node name="InspectHint" type="Label" parent="."]
+visible = false
+mouse_filter = 2
+theme_override_styles/normal = SubResource("Style_text")
+text = "Inspect rock"
+label_settings = SubResource("Label_hint")
+
+[node name="InspectionText" type="Label" parent="."]
+visible = false
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_top = -44.0
+offset_bottom = -44.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/normal = SubResource("Style_text")
+label_settings = SubResource("Label_text")
+horizontal_alignment = 1
+
+[node name="Timer" type="Timer" parent="InspectionText"]
+wait_time = 4.0
+one_shot = true
+
+[connection signal="timeout" from="InspectionText/Timer" to="InspectionText" method="hide"]

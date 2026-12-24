@@ -40,14 +40,15 @@ func _connect_point(point: Vector2) -> int:
 	return id
 
 
-func path(start: Vector2, goal: Vector2) -> PackedVector2Array:
-	# Clicking on a rock or too close to it selects the nearest reachable edge.
+func path(start: Vector2, goal: Vector2, inspect := false) -> PackedVector2Array:
+	# Approach an inspection from the player's side, even for clicks on the far face.
 	for outline in _outlines:
 		if Geometry2D.is_point_in_polygon(goal, outline):
+			var reference := start if inspect else goal
 			var closest := outline[0]
 			for i in outline.size():
-				var p := Geometry2D.get_closest_point_to_segment(goal, outline[i - 1], outline[i])
-				if p.distance_squared_to(goal) < closest.distance_squared_to(goal):
+				var p := Geometry2D.get_closest_point_to_segment(reference, outline[i - 1], outline[i])
+				if p.distance_squared_to(reference) < closest.distance_squared_to(reference):
 					closest = p
 			goal = closest
 			break

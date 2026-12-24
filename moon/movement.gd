@@ -2,6 +2,8 @@ extends Node3D
 ## Move to a clicked point on the moon or steer directly with WASD.
 
 const Boulder := preload("res://moon/boulder.gd")
+const CameraRig := preload("res://moon/camera_rig.gd")
+const ClickMarker := preload("res://moon/click_marker.gd")
 const RockNavigation := preload("res://moon/rock_navigation.gd")
 const SPEED := 3.0  # World units per second.
 const STRIDE_LENGTH := 2.0  # Two steps per loop, measured in world units.
@@ -14,12 +16,18 @@ const LIMIT := preload("res://moon/surface.gd").HALF_SIZE - EDGE_MARGIN
 
 var _navigation := RockNavigation.new()
 var _click_mesh := TriangleMesh.new()
+var _inspectable_faces: Dictionary[int, Boulder] = {}
+var _inspection: Boulder
 var _route := PackedVector2Array()
+var _pointer := Vector2.INF
 
 @onready var _player: Node3D = $Colonist
 @onready var _animation: AnimationPlayer = $Colonist/AnimationPlayer
 @onready var _rig: Node3D = $CameraRig
-@onready var _marker := $ClickMarker
+@onready var _marker: ClickMarker = $ClickMarker
+@onready var _hint: Label = $InspectHint
+@onready var _message: Label = $InspectionText
+@onready var _message_timer: Timer = $InspectionText/Timer
 @onready var _ground: TriangleMesh = $Surface.mesh.generate_triangle_mesh()
 @onready var _facing := _player.rotation.y
 
@@ -31,6 +39,10 @@ func _ready() -> void:
 		if child is Boulder:
 			var rock_faces: PackedVector3Array = child.transform * child.mesh.get_faces()
 			_navigation.add_rock(rock_faces)
+			if not child.description.is_empty():
+				var first_face := faces.size() / 3
+				for i in rock_faces.size() / 3:
+					_inspectable_faces[first_face + i] = child
 			faces.append_array(rock_faces)
 	_navigation.build()
 	_click_mesh.create_from_faces(faces)
@@ -43,6 +55,20 @@ func _ready() -> void:
 	_rig.position = _player.position
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_MOUSE_EXIT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_pointer = Vector2.INF
+
+
+func _input(event: InputEvent) -> void:
+	# Use the same viewport coordinates for hover and click, including after a resize.
+	if event is InputEventMouse:
+		_pointer = event.position
+		var option_drag: bool = event.alt_pressed and bool(event.button_mask & MOUSE_BUTTON_MASK_LEFT)
+		if event.button_mask & CameraRig.ORBIT_BUTTONS or option_drag:
+			_pointer = Vector2.INF
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	# Even a tap between frames cancels the trip.
 	if event is InputEventKey and event.pressed:
@@ -53,26 +79,51 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.button_index != MOUSE_BUTTON_LEFT or event.alt_pressed or event.ctrl_pressed:
 		return
-	if event.button_mask & (MOUSE_BUTTON_MASK_MIDDLE | MOUSE_BUTTON_MASK_RIGHT):
+	if event.button_mask & CameraRig.ORBIT_BUTTONS:
 		return
 
 	# Pick once on press so turning the camera doesn't change the destination.
-	var camera := get_viewport().get_camera_3d()
-	var origin := to_local(camera.project_ray_origin(event.position))
-	var ray := global_basis.inverse() * camera.project_ray_normal(event.position)
-	var hit := _click_mesh.intersect_ray(origin, ray)
+	var hit := _pick(event.position)
 	if hit.is_empty():
 		return
+	_cancel_route()
+	var rock: Boulder = _inspectable_faces.get(hit.face_index)
 	var goal := Vector2(hit.position.x, hit.position.z).clampf(-LIMIT, LIMIT)
-	_route = _navigation.path(Vector2(_player.position.x, _player.position.z), goal)
+	_route = _navigation.path(Vector2(_player.position.x, _player.position.z), goal, rock != null)
 	# Confirm the press even when a rock or map edge shifts the destination.
 	if not _route.is_empty():
-		_marker.flash(event.position)
+		_inspection = rock
+		_marker.flash(event.position, ClickMarker.Kind.INTERACT if rock else ClickMarker.Kind.WALK)
 	get_viewport().set_input_as_handled()
+
+
+func _pick(point: Vector2) -> Dictionary:
+	var camera := get_viewport().get_camera_3d()
+	var origin := to_local(camera.project_ray_origin(point))
+	var ray := global_basis.inverse() * camera.project_ray_normal(point)
+	return _click_mesh.intersect_ray(origin, ray)
+
+
+func _update_hover(point: Vector2) -> void:
+	# Recheck after camera motion even if the mouse hasn't moved.
+	var bounds := get_viewport().get_visible_rect()
+	if _inspection or not bounds.has_point(point):
+		_hint.hide()
+		return
+	var hit := _pick(point)
+	_hint.visible = not hit.is_empty() and _inspectable_faces.has(hit.face_index)
+	if _hint.visible:
+		var offset := Vector2(14, 22)
+		if point.y + offset.y + _hint.size.y > bounds.end.y:
+			offset.y = -_hint.size.y - 8
+		_hint.position = (point + offset).round().clamp(bounds.position, bounds.end - _hint.size)
 
 
 func _cancel_route() -> void:
 	_route.clear()
+	_inspection = null
+	_message_timer.stop()
+	_message.hide()
 	_marker.clear()
 
 
@@ -96,6 +147,11 @@ func _process(delta: float) -> void:
 		_place_player(next_point)
 		_facing = atan2(motion.x, motion.y) + MODEL_YAW
 
+	var at_rock := _inspection != null and _route.is_empty()
+	if at_rock:
+		var toward := _inspection.position - _player.position
+		_facing = atan2(toward.x, toward.z) + MODEL_YAW
+
 	# Slow the stride to match the part of the input that slides along a face.
 	_animation.speed_scale = 1.0
 	if moving and input != Vector2.ZERO:
@@ -103,10 +159,17 @@ func _process(delta: float) -> void:
 	_update_walk(moving)
 	var yaw := rotate_toward(_player.rotation.y, _facing, TURN_RATE * delta)
 	_player.rotation.y = wrapf(yaw, -PI, PI)
+	if at_rock and is_zero_approx(angle_difference(yaw, _facing)):
+		_message.text = _inspection.description
+		_message.show()
+		_message_timer.start()
+		_inspection = null
+
 	# Keep the player centered horizontally and soften height changes at crater rims.
 	_rig.position.x = _player.position.x
 	_rig.position.z = _player.position.z
 	_rig.position.y = lerpf(_rig.position.y, _player.position.y, 1.0 - exp(-12.0 * delta))
+	_update_hover(_pointer)
 
 
 func _follow_route(point: Vector2, remaining: float) -> Vector2:
