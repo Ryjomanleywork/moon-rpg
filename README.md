@@ -4,6 +4,12 @@ A low-poly space RPG prototype in Godot 4.7.2.
 
 ![The first colonist in the lunar test scene](docs/colonist-on-moon.png)
 
+## Step 1.4.7 · Mine lunar ore
+
+Right-click the tall blue-gray rock to the right of the starting position and choose **Mine rock**. The colonist approaches the near side, faces the stone and swings the pick once. Blue chips mark the impact. When the swing finishes, a message in the bottom-left confirms the ore.
+
+Press **WASD** or click another destination to cancel the approach or swing. You can rotate the camera and use **Examine rock** without interrupting mining. Each selection gives one swing. Ore is only reported in the message for this playtest. Inventory and XP come later.
+
 ## Step 1.4.6 · Examine a rock
 
 Open `project.godot` in Godot and press **F5**. Right-click the tall blue-gray rock on the right of the starting view, then select **Examine rock**. A red X confirms the action. The description appears immediately in the bottom-left corner for four seconds, even if the colonist is walking somewhere else.
@@ -26,7 +32,7 @@ The three rocks share the same collision and routing rules. At scene startup, th
 
 Zoom in and walk across the screen with **A** or **D**. Try clicking a destination, then steering with **WASD** mid-stride. Both controls share the same walk cycle. When movement stops, the colonist returns to the original standing pose.
 
-The [Blender source](art/colonist.blend) contains a 16-bone rig and one action, `Walk-loop`. Two steps cover two world units in 40 frames at 60 fps. Godot imports the action as `Walk` and the standing pose as `RESET`.
+The [Blender source](art/colonist.blend) contains a 16-bone rig with `Walk-loop` and `Mine` actions. Two steps cover two world units in 40 frames at 60 fps. Godot imports the walk as `Walk` and the standing pose as `RESET`.
 
 ## Step 1.4.2 · Click to move
 
@@ -48,7 +54,7 @@ The colonist wears a faded navy jumpsuit, black gloves and work boots. Use the o
 
 ![Three views of the colonist in neutral studio lighting](docs/colonist.png)
 
-The [Blender source](art/colonist.blend) has 17 individually editable parts. Godot uses the [GLB export](characters/colonist.glb) with its origin between the boots. You can run the game without Blender installed.
+The [Blender source](art/colonist.blend) has 17 individually editable character parts and a separate pick. Godot uses the [GLB export](characters/colonist.glb) with its origin between the boots. You can run the game without Blender installed.
 
 ## Step 1.2 · Camera controls
 

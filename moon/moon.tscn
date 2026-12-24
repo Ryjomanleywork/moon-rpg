@@ -97,6 +97,19 @@ Button/styles/normal = SubResource("Style_action")
 Button/styles/hover = SubResource("Style_action")
 Button/styles/pressed = SubResource("Style_action")
 
+[sub_resource type="StandardMaterial3D" id="Material_ore"]
+albedo_color = Color(0.48, 0.8, 0.97, 1)
+roughness = 0.9
+emission_enabled = true
+emission = Color(0.18, 0.35, 0.47, 1)
+
+[sub_resource type="SphereMesh" id="Mesh_chip"]
+material = SubResource("Material_ore")
+radius = 0.033
+height = 0.11
+radial_segments = 4
+rings = 1
+
 [node name="Moon" type="Node3D"]
 script = ExtResource("6_movement")
 
@@ -127,6 +140,7 @@ position = Vector3(4.8, 0, -3.95)
 material_override = SubResource("Material_stone")
 script = ExtResource("2_boulder")
 description = "A thin blue vein runs through the dark stone."
+mineable = true
 shape = 1
 
 [node name="Shard" type="MeshInstance3D" parent="."]
@@ -138,6 +152,24 @@ shape = 2
 [node name="Colonist" parent="." instance=ExtResource("5_colonist")]
 position = Vector3(0.5, 0.013, -0.5)
 rotation_degrees = Vector3(0, 7, 0)
+
+[node name="RockChips" type="CPUParticles3D" parent="."]
+emitting = false
+amount = 7
+lifetime = 0.42
+one_shot = true
+explosiveness = 1.0
+randomness = 0.3
+mesh = SubResource("Mesh_chip")
+spread = 52.0
+gravity = Vector3(0, -12, 0)
+initial_velocity_min = 1.05
+initial_velocity_max = 2.15
+angular_velocity_min = -480.0
+angular_velocity_max = 480.0
+angle_max = 180.0
+scale_amount_min = 0.5
+scale_amount_max = 1.0
 
 [node name="CameraRig" type="Node3D" parent="."]
 position = Vector3(0.5, 0.013, -0.5)
@@ -191,6 +223,12 @@ text = "Choose Option"
 layout_mode = 2
 focus_mode = 0
 text = "Walk here"
+alignment = 0
+
+[node name="Mine" type="Button" parent="RockMenu/Rows"]
+layout_mode = 2
+focus_mode = 0
+text = "Mine rock"
 alignment = 0
 
 [node name="Examine" type="Button" parent="RockMenu/Rows"]

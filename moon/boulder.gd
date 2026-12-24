@@ -2,8 +2,8 @@
 extends MeshInstance3D
 
 enum Shape { SHELF, SPIRE, SHARD }
-## A blank description keeps the ordinary walk-to-edge behavior.
 @export var description := ""
+@export var mineable := false
 @export var shape := Shape.SHELF:
 	set(value):
 		shape = value

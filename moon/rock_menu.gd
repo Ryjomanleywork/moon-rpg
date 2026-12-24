@@ -2,23 +2,29 @@ extends PanelContainer
 ## Keep the picked rock and ground point fixed while the player keeps walking.
 
 signal walk_requested(point: Vector2, goal: Vector2)
+signal mine_requested(point: Vector2, rock: Boulder)
 signal examine_requested(point: Vector2, description: String)
+
+const Boulder := preload("res://moon/boulder.gd")
 
 var _click: Vector2
 var _goal: Vector2
-var _description: String
+var _rock: Boulder
 
 
 func _ready() -> void:
 	$Rows/Walk.pressed.connect(_walk)
+	$Rows/Mine.pressed.connect(_mine)
 	$Rows/Examine.pressed.connect(_examine)
 	$Rows/Cancel.pressed.connect(hide)
 
 
-func open_at(point: Vector2, goal: Vector2, description: String) -> void:
+func open_at(point: Vector2, goal: Vector2, rock: Boulder) -> void:
 	_click = point
 	_goal = goal
-	_description = description
+	_rock = rock
+	$Rows/Mine.visible = rock.mineable
+	$Rows/Examine.visible = not rock.description.is_empty()
 	show()
 	reset_size()
 	var bounds := get_viewport().get_visible_rect().grow(-3)
@@ -31,9 +37,14 @@ func _walk() -> void:
 	walk_requested.emit(_click, _goal)
 
 
+func _mine() -> void:
+	hide()
+	mine_requested.emit(_click, _rock)
+
+
 func _examine() -> void:
 	hide()
-	examine_requested.emit(_click, _description)
+	examine_requested.emit(_click, _rock.description)
 
 
 func _notification(what: int) -> void:

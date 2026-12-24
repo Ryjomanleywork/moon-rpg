@@ -14,14 +14,23 @@ const MODEL_YAW := deg_to_rad(26.0)
 const BOOT_INSET := 0.018  # Rest the soles just below the terrain at the pivot.
 const EDGE_MARGIN := 0.5  # Keep the colonist's boots inside the terrain.
 const LIMIT := preload("res://moon/surface.gd").HALF_SIZE - EDGE_MARGIN
+# Right-hand pick tip relative to the boots at the Mine action's contact frame.
+const STRIKE_HEIGHT := 1.20
+const STRIKE_RIGHT := 0.22
+const STRIKE_REACH := 1.0
+const STRIKE_TIME := 53.0 / 60.0
 
 var _navigation := RockNavigation.new()
 var _click_mesh := TriangleMesh.new()
-var _inspectable_faces: Dictionary[int, Boulder] = {}
+var _interactive_faces: Dictionary[int, Boulder] = {}
 var _route := PackedVector2Array()
+var _mining_target: Boulder
+var _strike_pending := false
 
 @onready var _player: Node3D = $Colonist
 @onready var _animation: AnimationPlayer = $Colonist/AnimationPlayer
+@onready var _pickaxe: MeshInstance3D = $Colonist/Rig/Skeleton3D/LunarPick
+@onready var _chips: CPUParticles3D = $RockChips
 @onready var _rig: CameraRig = $CameraRig
 @onready var _marker: ClickMarker = $ClickMarker
 @onready var _menu: RockMenu = $RockMenu
@@ -38,16 +47,19 @@ func _ready() -> void:
 		if child is Boulder:
 			var rock_faces: PackedVector3Array = child.transform * child.mesh.get_faces()
 			_navigation.add_rock(rock_faces)
-			if not child.description.is_empty():
+			if child.mineable or not child.description.is_empty():
 				var first_face := faces.size() / 3
 				for i in rock_faces.size() / 3:
-					_inspectable_faces[first_face + i] = child
+					_interactive_faces[first_face + i] = child
 			faces.append_array(rock_faces)
 	_navigation.build()
 	_click_mesh.create_from_faces(faces)
 	_rig.right_clicked.connect(_open_options)
 	_menu.walk_requested.connect(_walk_to)
+	_menu.mine_requested.connect(_mine)
 	_menu.examine_requested.connect(_examine)
+	_animation.animation_finished.connect(_finish_mining)
+	_pickaxe.hide()
 
 	# Use this frame's camera yaw, even while turning and walking together.
 	process_priority = _rig.process_priority + 1
@@ -81,22 +93,81 @@ func _open_options(point: Vector2) -> void:
 	var hit := _pick(point)
 	if hit.is_empty():
 		return
-	var rock: Boulder = _inspectable_faces.get(hit.face_index)
+	var rock: Boulder = _interactive_faces.get(hit.face_index)
 	if rock:
-		_menu.open_at(point, Vector2(hit.position.x, hit.position.z), rock.description)
+		_menu.open_at(point, Vector2(hit.position.x, hit.position.z), rock)
 
 
 func _walk_to(point: Vector2, goal: Vector2) -> void:
+	_cancel_route()
 	var start := Vector2(_player.position.x, _player.position.z)
 	_route = _navigation.path(start, goal.clampf(-LIMIT, LIMIT))
 	if not _route.is_empty():
 		_marker.flash(point)
 
 
+func _mine(point: Vector2, rock: Boulder) -> void:
+	if _mining_target == rock:
+		return
+
+	# Sample the ground on the near side. The player may still be on a
+	# crater rim, far above the spot where the pick will actually strike.
+	var forward := rock.position - _player.position
+	forward.y = 0.0
+	forward = forward.normalized()
+	var right := forward.cross(Vector3.UP)
+	var near_side := rock.position - forward * 2.0
+	var floor_hit := _ground.intersect_ray(near_side + Vector3.UP * 5.0, Vector3.DOWN)
+	if floor_hit.is_empty():
+		return
+	# Aim the pick at the sloping face, above the wider collision boundary.
+	var origin: Vector3 = floor_hit.position + right * STRIKE_RIGHT
+	origin.y += STRIKE_HEIGHT - BOOT_INSET
+	var hit := _click_mesh.intersect_ray(origin, forward)
+	if hit.is_empty() or _interactive_faces.get(hit.face_index) != rock:
+		return
+	var stand: Vector3 = hit.position - right * STRIKE_RIGHT - forward * STRIKE_REACH
+	var start := Vector2(_player.position.x, _player.position.z)
+	var goal := Vector2(stand.x, stand.z)
+	if start.distance_to(goal) < 0.02:
+		goal = start
+	var path := _navigation.path(start, goal)
+	if path.is_empty():
+		return
+	_cancel_route()
+	_route = path
+	_mining_target = rock
+	_marker.flash(point, ClickMarker.Kind.INTERACT)
+	_chips.position = hit.position - forward * 0.04
+	_chips.direction = (Vector3.UP - forward).normalized()
+
+
+func _swing_pick() -> void:
+	if _animation.current_animation != &"Mine":
+		_pickaxe.show()
+		_animation.play(&"Mine", 0.10)
+		_strike_pending = true
+	elif _strike_pending and _animation.current_animation_position >= STRIKE_TIME:
+		_strike_pending = false
+		_chips.restart()
+
+
+func _finish_mining(action: StringName) -> void:
+	if action == &"Mine" and _mining_target:
+		_mining_target = null
+		_pickaxe.hide()
+		_animation.play(&"RESET", 0.0, 0.0)
+		_show_message("You collect a piece of lunar ore.")
+
+
 func _examine(point: Vector2, description: String) -> void:
 	# Reading a description doesn't change the current walk or facing.
 	_marker.flash(point, ClickMarker.Kind.INTERACT)
-	_message.text = description
+	_show_message(description)
+
+
+func _show_message(text: String) -> void:
+	_message.text = text
 	_message.show()
 	_message_timer.start()
 
@@ -109,9 +180,14 @@ func _pick(point: Vector2) -> Dictionary:
 
 
 func _cancel_route() -> void:
-	if not _route.is_empty():
-		_route.clear()
-		_marker.clear()
+	if _route.is_empty() and not _mining_target:
+		return
+	_route.clear()
+	_marker.clear()
+	_mining_target = null
+	if _animation.current_animation == &"Mine":
+		_pickaxe.hide()
+		_animation.play(&"RESET", 0.10, 0.0)
 
 
 func _process(delta: float) -> void:
@@ -133,6 +209,10 @@ func _process(delta: float) -> void:
 	if moving:
 		_place_player(next_point)
 		_facing = atan2(motion.x, motion.y) + MODEL_YAW
+	var at_rock := _mining_target != null and _route.is_empty()
+	if at_rock:
+		var toward := _mining_target.position - _player.position
+		_facing = atan2(toward.x, toward.z) + MODEL_YAW
 
 	# Slow the stride to match the part of the input that slides along a face.
 	_animation.speed_scale = 1.0
@@ -141,6 +221,8 @@ func _process(delta: float) -> void:
 	_update_walk(moving)
 	var yaw := rotate_toward(_player.rotation.y, _facing, TURN_RATE * delta)
 	_player.rotation.y = wrapf(yaw, -PI, PI)
+	if at_rock and not moving and is_zero_approx(angle_difference(yaw, _facing)):
+		_swing_pick()
 
 	# Keep the player centered horizontally and soften height changes at crater rims.
 	_rig.position.x = _player.position.x
