@@ -5,6 +5,7 @@ const Boulder := preload("res://moon/boulder.gd")
 const CameraRig := preload("res://moon/camera_rig.gd")
 const ClickMarker := preload("res://moon/click_marker.gd")
 const RockNavigation := preload("res://moon/rock_navigation.gd")
+const RockMenu := preload("res://moon/rock_menu.gd")
 const SPEED := 3.0  # World units per second.
 const STRIDE_LENGTH := 2.0  # Two steps per loop, measured in world units.
 const TURN_RATE := deg_to_rad(900.0)
@@ -17,15 +18,13 @@ const LIMIT := preload("res://moon/surface.gd").HALF_SIZE - EDGE_MARGIN
 var _navigation := RockNavigation.new()
 var _click_mesh := TriangleMesh.new()
 var _inspectable_faces: Dictionary[int, Boulder] = {}
-var _inspection: Boulder
 var _route := PackedVector2Array()
-var _pointer := Vector2.INF
 
 @onready var _player: Node3D = $Colonist
 @onready var _animation: AnimationPlayer = $Colonist/AnimationPlayer
-@onready var _rig: Node3D = $CameraRig
+@onready var _rig: CameraRig = $CameraRig
 @onready var _marker: ClickMarker = $ClickMarker
-@onready var _hint: Label = $InspectHint
+@onready var _menu: RockMenu = $RockMenu
 @onready var _message: Label = $InspectionText
 @onready var _message_timer: Timer = $InspectionText/Timer
 @onready var _ground: TriangleMesh = $Surface.mesh.generate_triangle_mesh()
@@ -46,6 +45,9 @@ func _ready() -> void:
 			faces.append_array(rock_faces)
 	_navigation.build()
 	_click_mesh.create_from_faces(faces)
+	_rig.right_clicked.connect(_open_options)
+	_menu.walk_requested.connect(_walk_to)
+	_menu.examine_requested.connect(_examine)
 
 	# Use this frame's camera yaw, even while turning and walking together.
 	process_priority = _rig.process_priority + 1
@@ -53,20 +55,6 @@ func _ready() -> void:
 	_animation.play(&"RESET", 0.0, 0.0)
 	_place_player(Vector2(_player.position.x, _player.position.z))
 	_rig.position = _player.position
-
-
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_MOUSE_EXIT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
-		_pointer = Vector2.INF
-
-
-func _input(event: InputEvent) -> void:
-	# Use the same viewport coordinates for hover and click, including after a resize.
-	if event is InputEventMouse:
-		_pointer = event.position
-		var option_drag: bool = event.alt_pressed and bool(event.button_mask & MOUSE_BUTTON_MASK_LEFT)
-		if event.button_mask & CameraRig.ORBIT_BUTTONS or option_drag:
-			_pointer = Vector2.INF
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -82,19 +70,35 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.button_mask & CameraRig.ORBIT_BUTTONS:
 		return
 
-	# Pick once on press so turning the camera doesn't change the destination.
 	var hit := _pick(event.position)
 	if hit.is_empty():
 		return
-	_cancel_route()
-	var rock: Boulder = _inspectable_faces.get(hit.face_index)
-	var goal := Vector2(hit.position.x, hit.position.z).clampf(-LIMIT, LIMIT)
-	_route = _navigation.path(Vector2(_player.position.x, _player.position.z), goal, rock != null)
-	# Confirm the press even when a rock or map edge shifts the destination.
-	if not _route.is_empty():
-		_inspection = rock
-		_marker.flash(event.position, ClickMarker.Kind.INTERACT if rock else ClickMarker.Kind.WALK)
+	_walk_to(event.position, Vector2(hit.position.x, hit.position.z))
 	get_viewport().set_input_as_handled()
+
+
+func _open_options(point: Vector2) -> void:
+	var hit := _pick(point)
+	if hit.is_empty():
+		return
+	var rock: Boulder = _inspectable_faces.get(hit.face_index)
+	if rock:
+		_menu.open_at(point, Vector2(hit.position.x, hit.position.z), rock.description)
+
+
+func _walk_to(point: Vector2, goal: Vector2) -> void:
+	var start := Vector2(_player.position.x, _player.position.z)
+	_route = _navigation.path(start, goal.clampf(-LIMIT, LIMIT))
+	if not _route.is_empty():
+		_marker.flash(point)
+
+
+func _examine(point: Vector2, description: String) -> void:
+	# Reading a description doesn't change the current walk or facing.
+	_marker.flash(point, ClickMarker.Kind.INTERACT)
+	_message.text = description
+	_message.show()
+	_message_timer.start()
 
 
 func _pick(point: Vector2) -> Dictionary:
@@ -104,27 +108,10 @@ func _pick(point: Vector2) -> Dictionary:
 	return _click_mesh.intersect_ray(origin, ray)
 
 
-func _update_hover(point: Vector2) -> void:
-	# Recheck after camera motion even if the mouse hasn't moved.
-	var bounds := get_viewport().get_visible_rect()
-	if _inspection or not bounds.has_point(point):
-		_hint.hide()
-		return
-	var hit := _pick(point)
-	_hint.visible = not hit.is_empty() and _inspectable_faces.has(hit.face_index)
-	if _hint.visible:
-		var offset := Vector2(14, 22)
-		if point.y + offset.y + _hint.size.y > bounds.end.y:
-			offset.y = -_hint.size.y - 8
-		_hint.position = (point + offset).round().clamp(bounds.position, bounds.end - _hint.size)
-
-
 func _cancel_route() -> void:
-	_route.clear()
-	_inspection = null
-	_message_timer.stop()
-	_message.hide()
-	_marker.clear()
+	if not _route.is_empty():
+		_route.clear()
+		_marker.clear()
 
 
 func _process(delta: float) -> void:
@@ -147,11 +134,6 @@ func _process(delta: float) -> void:
 		_place_player(next_point)
 		_facing = atan2(motion.x, motion.y) + MODEL_YAW
 
-	var at_rock := _inspection != null and _route.is_empty()
-	if at_rock:
-		var toward := _inspection.position - _player.position
-		_facing = atan2(toward.x, toward.z) + MODEL_YAW
-
 	# Slow the stride to match the part of the input that slides along a face.
 	_animation.speed_scale = 1.0
 	if moving and input != Vector2.ZERO:
@@ -159,17 +141,11 @@ func _process(delta: float) -> void:
 	_update_walk(moving)
 	var yaw := rotate_toward(_player.rotation.y, _facing, TURN_RATE * delta)
 	_player.rotation.y = wrapf(yaw, -PI, PI)
-	if at_rock and is_zero_approx(angle_difference(yaw, _facing)):
-		_message.text = _inspection.description
-		_message.show()
-		_message_timer.start()
-		_inspection = null
 
 	# Keep the player centered horizontally and soften height changes at crater rims.
 	_rig.position.x = _player.position.x
 	_rig.position.z = _player.position.z
 	_rig.position.y = lerpf(_rig.position.y, _player.position.y, 1.0 - exp(-12.0 * delta))
-	_update_hover(_pointer)
 
 
 func _follow_route(point: Vector2, remaining: float) -> Vector2:

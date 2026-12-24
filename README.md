@@ -4,11 +4,11 @@ A low-poly space RPG prototype in Godot 4.7.2.
 
 ![The first colonist in the lunar test scene](docs/colonist-on-moon.png)
 
-## Step 1.4.6 · Inspect a rock
+## Step 1.4.6 · Examine a rock
 
-Open `project.godot` in Godot and press **F5**. Hover over the tall blue-gray rock on the right of the starting view. When **Inspect rock** appears, left-click. A red X confirms the action. The colonist walks to the nearest side and faces the rock. A short description appears for four seconds.
+Open `project.godot` in Godot and press **F5**. Right-click the tall blue-gray rock on the right of the starting view, then select **Examine rock**. A red X confirms the action. The description appears immediately in the bottom-left corner for four seconds, even if the colonist is walking somewhere else.
 
-Click another destination or press **WASD** to cancel. The other two rocks still use the blue movement click.
+**Walk here** works like left-clicking the rock. Choose **Cancel**, press **Esc**, or move the pointer away to dismiss the menu. Hovering alone shows no popup. Right-drag still rotates the camera.
 
 ## Step 1.4.5 · Click feedback
 

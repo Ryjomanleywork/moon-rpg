@@ -26,8 +26,6 @@ func _initialize() -> void:
 	_check(_navigation.path(stop, start).size() == 1, "An unobstructed path is direct.")
 	var approach := _navigation.path(start, Vector2(-3.8, 0))
 	_check(approach.size() == 1 and approach[0].is_equal_approx(edge), "Target inside rock")
-	var inspect := _navigation.path(start, Vector2(-2.2, 0), true)
-	_check(inspect.size() == 1 and inspect[0].is_equal_approx(edge), "Inspect from the near side.")
 
 	for origin in [start, stop, slide]:
 		var route := _navigation.path(origin, goal)
