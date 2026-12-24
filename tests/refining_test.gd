@@ -33,6 +33,7 @@ func _run() -> void:
 		"type": "welcome", "x": 5.1, "z": -12.55, "yaw": 0.0, "bay": 0, "folded": false,
 		"mining": {"xp": 90, "level": 2, "start": 50, "target": 150},
 		"refining": {"xp": 45, "level": 1, "start": 0, "target": 50},
+		"fabrication": {"xp": 100, "level": 2, "start": 50, "target": 150},
 		"bar_seconds": 2.0,
 		"recipes": {
 			"lunar_bar": {"ore": "lunar_ore", "cost": 2, "level": 1, "xp": 15},
@@ -80,7 +81,8 @@ func _run() -> void:
 	bar.merge({"type": "bar", "product": "lunar_bar", "reason": null,
 			"refining": {"xp": 60, "level": 2, "start": 50, "target": 150}})
 	moon._on_message(bar)
-	_check(cargo.count(Cargo.LUNAR_BAR) == 1 and moon._mining_hud.xp == 90, "Only Refining gains XP.")
+	_check(cargo.count(Cargo.LUNAR_BAR) == 1 and moon._mining_hud.xp == 90 and moon._fabrication_hud.xp == 100,
+			"Only Refining gains XP.")
 	_check(moon._refining_hud.level == 2 and panel._made == 1, "The batch carries on after level up.")
 	_click(panel._stop.get_global_rect().get_center())
 	_check(panel.visible and session.sent.back().type == "stop", "Stop returns to the recipes.")

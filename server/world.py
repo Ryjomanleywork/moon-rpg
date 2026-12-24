@@ -35,7 +35,7 @@ STARTER = "lunar_pickaxe"
 IMPACT = "impact_pickaxe"
 PICKAXES = {
     STARTER: dict(level=1, seconds=SWING),
-    IMPACT: dict(level=3, seconds=1.25, cost={LUNAR_BAR: 4, IRON_BAR: 3}),
+    IMPACT: dict(level=3, seconds=1.25, cost={LUNAR_BAR: 4, IRON_BAR: 3}, xp=25),
 }
 REFILL = 15
 SCHEMA = """
@@ -102,7 +102,7 @@ def slot(value):
 class Player:
     def __init__(self, row, writer):
         (self.id, self.x, self.z, self.yaw, self.bay, folded, self.primary,
-         self.mining_xp, self.refining_xp, self.equipped) = row
+         self.mining_xp, self.refining_xp, self.fabrication_xp, self.equipped) = row
         self.folded = bool(folded)
         self.slots = [0] * SLOTS
         self.items = [None] * SLOTS
@@ -258,7 +258,7 @@ class World:
     def __init__(self, path):
         self.db = sqlite3.connect(path)
         version = self.db.execute("PRAGMA user_version").fetchone()[0]
-        if version not in (0, 1, 2, 3, 4, 5):
+        if version not in (0, 1, 2, 3, 4, 5, 6):
             raise RuntimeError("Unrecognized world database version")
         if version:
             # Keep the previous session's state, including any uncheckpointed WAL pages.
@@ -306,6 +306,15 @@ class World:
                 PRAGMA user_version=5;
                 COMMIT;
             """)
+        if version < 6:
+            # A pilot may have picked up someone else's tools. Count new crafts only.
+            self.db.executescript("""
+                BEGIN;
+                ALTER TABLE characters ADD COLUMN fabrication_xp INTEGER NOT NULL DEFAULT 0
+                    CHECK(fabrication_xp >= 0);
+                PRAGMA user_version=6;
+                COMMIT;
+            """)
         self.veins = {1: Vein(1, SPIRE, LUNAR, 1, 10), 2: Vein(2, METEOR, IRON, 2, 15)}
         with self.db:
             for v in self.veins.values():
@@ -329,8 +338,8 @@ class World:
             start_left = preferred == 1 if preferred else first
             self.db.execute("INSERT OR IGNORE INTO characters(id,identity,x,z,yaw) VALUES(?,?,?,-0.5,?)",
                             (preferred, identity, 0.5 if start_left else 3.4, math.radians(7)))
-            row = self.db.execute("SELECT id,x,z,yaw,bay,folded,preferred,mining_xp,refining_xp,equipped "
-                                  "FROM characters WHERE identity=?",
+            row = self.db.execute("SELECT id,x,z,yaw,bay,folded,preferred,mining_xp,refining_xp,"
+                                  "fabrication_xp,equipped FROM characters WHERE identity=?",
                                   (identity,)).fetchone()
         if row[0] in self.online:
             return None
@@ -356,6 +365,7 @@ class World:
         p.send("welcome", id=p.id, **p.position(), **p.pack(), bay=p.bay, folded=p.folded,
                veins=[v.state() for v in self.veins.values()], piles=self.piles(),
                mining=skill_progress(p.mining_xp), refining=skill_progress(p.refining_xp),
+               fabrication=skill_progress(p.fabrication_xp),
                recipes=RECIPES, bar_seconds=BAR_SECONDS, pickaxes=PICKAXES, equipped=p.equipped)
         return p
 
@@ -366,9 +376,9 @@ class World:
 
     def checkpoint(self, p, inventory=False):
         self.db.execute("UPDATE characters SET x=?,z=?,yaw=?,bay=?,folded=?,preferred=?,"
-                        "mining_xp=?,refining_xp=?,equipped=? WHERE id=?",
+                        "mining_xp=?,refining_xp=?,fabrication_xp=?,equipped=? WHERE id=?",
                         (p.x, p.z, p.yaw, p.bay, p.folded, p.primary, p.mining_xp, p.refining_xp,
-                         p.equipped, p.id))
+                         p.fabrication_xp, p.equipped, p.id))
         p.dirty = False
         if inventory:
             self.db.execute("DELETE FROM inventory WHERE owner=?", (p.id,))
@@ -418,8 +428,9 @@ class World:
             p.stop_refining()
             with self.db:
                 p.convert(inputs, product)
+                p.fabrication_xp += PICKAXES[product]["xp"]
                 self.checkpoint(p, True)
-            p.send("crafted", product=product, **p.pack())
+            p.send("crafted", product=product, **p.pack(), fabrication=skill_progress(p.fabrication_xp))
         elif kind == "equip":
             self.equip(p, msg.get("slot"), msg.get("item"))
         elif kind == "refine":

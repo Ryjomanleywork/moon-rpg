@@ -7,7 +7,7 @@ const Boulder := preload("res://moon/boulder.gd")
 const CameraRig := preload("res://moon/camera_rig.gd")
 const ClickMarker := preload("res://moon/click_marker.gd")
 const MiningOrbit := preload("res://moon/mining_orbit.gd")
-const MiningHUD := preload("res://moon/mining_hud.gd")
+const SkillHUD := preload("res://moon/mining_hud.gd")
 const RockNavigation := preload("res://moon/rock_navigation.gd")
 const Refinery := preload("res://moon/refinery/refinery.gd")
 const Workbench := preload("res://moon/workbench.gd")
@@ -54,8 +54,9 @@ var _swing_speed := 1.0
 @onready var _pickaxe: MeshInstance3D = $Colonist/Rig/Skeleton3D/LunarPick
 @onready var _chips: CPUParticles3D = $RockChips
 @onready var _orbit: MiningOrbit = $MiningOrbit
-@onready var _mining_hud: MiningHUD = $MiningHUD
-@onready var _refining_hud: MiningHUD = $RefiningHUD
+@onready var _mining_hud: SkillHUD = $MiningHUD
+@onready var _refining_hud: SkillHUD = $RefiningHUD
+@onready var _fabrication_hud: SkillHUD = $FabricationHUD
 @onready var _panel: RefinePanel = $RefinePanel
 @onready var _fabrication: FabricationPanel = $FabricationPanel
 @onready var _rig: CameraRig = $CameraRig
@@ -161,6 +162,7 @@ func _connection_notice(reason: String) -> void:
 	_cancel_route()
 	_mining_hud.clear()
 	_refining_hud.clear()
+	_fabrication_hud.clear()
 	_pack.hide()
 	_player.hide()
 	_menu.hide()
@@ -213,6 +215,7 @@ func _on_message(data: Dictionary) -> void:
 			_restore_position(data)
 			_mining_hud.restore(data.mining)
 			_refining_hud.restore(data.refining)
+			_fabrication_hud.restore(data.fabrication)
 			_panel.configure(data.recipes, data.bar_seconds, _pack.cargo)
 			_pack.transfer_requested.connect(_request_transfer)
 			_pack.view_changed.connect(_save_view)
@@ -226,9 +229,13 @@ func _on_message(data: Dictionary) -> void:
 			_cancel_route()
 			_restore_position(data)
 		"crafted":
+			var before := _fabrication_hud.level
+			_fabrication_hud.award(data.fabrication)
 			_fabrication.finish()
 			_pack.reveal_pickaxe()
-			if _pack.equipped == Cargo.IMPACT_PICK:
+			if _fabrication_hud.level > before:
+				_show_message("Fabrication level %d! Impact Alloy pickaxe crafted." % _fabrication_hud.level)
+			elif _pack.equipped == Cargo.IMPACT_PICK:
 				_show_message("Impact Alloy pickaxe crafted. %d in your Space Pack." % _pack.ore_count(Cargo.IMPACT_PICK))
 			else:
 				_show_message("Click your new Impact Alloy pickaxe in the Space Pack to equip it.")
@@ -757,11 +764,20 @@ func _cancel_route() -> void:
 		_panel.close()
 		_fabrication.hide()
 		_refining_hud.finish()
+		_fabrication_hud.finish()
 	_route.clear()
 	_pickup_target = null
 	_marker.clear()
 	if _mining_target:
 		_stop_mining()
+
+
+func _begin_skill(tracker: SkillHUD) -> void:
+	# Only one skill can use the top-right corner, even during a fade.
+	for other: SkillHUD in [_mining_hud, _refining_hud, _fabrication_hud]:
+		if other != tracker:
+			other.clear()
+	tracker.begin()
 
 
 func _process(delta: float) -> void:
@@ -803,19 +819,17 @@ func _process(delta: float) -> void:
 	_player.rotation.y = wrapf(yaw, -PI, PI)
 	if at_desk and not moving and not _panel.visible and not _fabrication.visible \
 			and is_zero_approx(angle_difference(yaw, _facing)):
-		_mining_hud.clear()
 		if _desk == Workbench.ID:
-			_refining_hud.clear()
+			_begin_skill(_fabrication_hud)
 			_fabrication.open(_mining_hud.level)
 		else:
-			_refining_hud.begin()
+			_begin_skill(_refining_hud)
 			_panel.show_recipes(_refining_hud.level)
 	if at_rock and not moving and _animation.current_animation != &"Mine" \
 			and is_zero_approx(angle_difference(yaw, _facing)):
 		_pickaxe.show()
 		_orbit.begin(_mining_target)
-		_refining_hud.clear()
-		_mining_hud.begin()
+		_begin_skill(_mining_hud)
 		_strike_pending = true
 		_animation.play(&"Mine", 0.10, _swing_speed)
 		if _session:

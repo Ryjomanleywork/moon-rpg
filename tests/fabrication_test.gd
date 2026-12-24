@@ -43,10 +43,11 @@ func _run() -> void:
 		"type": "welcome", "x": 5.1, "z": -7.35, "yaw": 0.0, "bay": 0, "folded": true,
 		"mining": {"xp": 149, "level": 2, "start": 50, "target": 150},
 		"refining": {"xp": 340, "level": 4, "start": 320, "target": 580},
+		"fabrication": {"xp": 0, "level": 1, "start": 0, "target": 50},
 		"recipes": {}, "bar_seconds": 2.0, "equipped": "lunar_pickaxe",
 		"pickaxes": {
 			"lunar_pickaxe": {"level": 1, "seconds": 1.5},
-			"impact_pickaxe": {"level": 3, "seconds": 1.25, "cost": {"lunar_bar": 4, "meteoric_iron_bar": 3}}
+			"impact_pickaxe": {"level": 3, "seconds": 1.25, "xp": 25, "cost": {"lunar_bar": 4, "meteoric_iron_bar": 3}}
 		}
 	})
 	moon._on_message(welcome)
@@ -54,6 +55,10 @@ func _run() -> void:
 	await process_frame
 	var pack := moon._pack
 	var panel := moon._fabrication
+	var hud := moon._fabrication_hud
+	_check(not hud.visible and hud._gain == 0, "Joining never shows a Fabrication reward.")
+	moon._refining_hud.begin()
+	moon._refining_hud.finish()
 	var bench := root.get_camera_3d().unproject_position(Vector3(8.95, 1.26, -6.95))
 	_check(moon._refinery._roof.visible and not moon._refinery._inside, "Craft outdoors with the refinery closed.")
 	_click(bench)
@@ -61,6 +66,8 @@ func _run() -> void:
 	for i in 150:
 		moon._process(1.0 / 60)
 	_check(panel.visible and panel._craft.disabled, "Refining level cannot unlock pickaxes.")
+	_check(hud.visible and hud.skill == "Fabrication" and not moon._refining_hud.visible,
+			"Show Fabrication in place of a lingering Refining tracker.")
 	_check(Vector2(moon._player.position.x, moon._player.position.z).distance_to(Vector2(8.95, -5.72)) < 0.01, "Reach the workbench.")
 	moon._mining_hud.restore({"xp": 150, "level": 3, "start": 150, "target": 320})
 	panel.open(moon._mining_hud.level)
@@ -69,14 +76,16 @@ func _run() -> void:
 	_check(session.sent.back() == {"type": "craft", "product": "impact_pickaxe"}, "Request one pick.")
 	_check(panel._craft.disabled and pack.ore_count(Cargo.LUNAR_BAR) == 8, "Wait for the server.")
 	moon._on_message({"type": "craft_denied", "reason": "full"})
-	_check(not panel._craft.disabled, "A rejected craft can be retried.")
+	_check(not panel._craft.disabled and hud.xp == 0, "A rejected craft awards no XP and can be retried.")
 	_click(panel._craft.get_global_rect().get_center())
 	state.merge({"type": "crafted", "product": "impact_pickaxe", "primary": 22}, true)
+	state.fabrication = {"xp": 25, "level": 1, "start": 0, "target": 50}
 	slots[3] = 4
 	slots[21] = 3
 	slots[22] = 1
 	items[22] = "impact_pickaxe"
 	moon._on_message(state)
+	_check(hud.xp == 25 and hud._gain == 25 and is_equal_approx(hud._fraction, 0.5), "First craft is halfway to Level 2.")
 	_check(pack._case.visible and pack._bay == 1, "Reveal the new tool's bay.")
 	_check(pack.equipped == Cargo.LUNAR_PICK and not panel._craft.disabled, "Craft again with one in the pack.")
 	var point := pack.global_position + pack._slot_rect(22).get_center()
@@ -94,12 +103,16 @@ func _run() -> void:
 	_click(panel._craft.get_global_rect().get_center())
 	_check(session.sent.back().type == "craft", "Request another pickaxe.")
 	state.type = "crafted"
+	state.fabrication = {"xp": 50, "level": 2, "start": 50, "target": 150}
 	state.primary = 21
 	slots[3] = 0
 	items[3] = null
 	slots[21] = 1
 	items[21] = "impact_pickaxe"
 	moon._on_message(state)
+	_check(hud._level_up and hud.level == 2 and moon._message.text.contains("Fabrication level 2"),
+			"Crafting a spare while equipped can level up Fabrication.")
+	_check(moon._mining_hud.xp == 150 and moon._refining_hud.xp == 340, "Other skills stay unchanged.")
 	_check(panel._craft.disabled and pack.equipped == Cargo.IMPACT_PICK, "Out of bars, equipment unchanged.")
 	_check(pack.ore_count(Cargo.IMPACT_PICK) == 1 and pack.ore_count(Cargo.LUNAR_PICK) == 1, "A separate spare.")
 	_click(point, MOUSE_BUTTON_RIGHT)
@@ -108,6 +121,7 @@ func _run() -> void:
 	_check(equip.is_visible_in_tree() and not moon._ore_menu.get_node("Rows/Drop").visible, "Pickaxe actions.")
 	_click(equip.get_global_rect().get_center())
 	_check(session.sent.back().item == "lunar_pickaxe", "Equip via the context menu.")
+	state.type = "equipped"
 	state.equipped = "lunar_pickaxe"
 	items[22] = "impact_pickaxe"
 	moon._on_message(state)
@@ -130,9 +144,12 @@ func _run() -> void:
 		_check(pile.amount == 1 and pile.item == Cargo.IMPACT_PICK, "Each ground item holds one pickaxe.")
 		moon._take_ore(Vector2.ZERO, pile)
 	_check(pack.ore_count(Cargo.IMPACT_PICK) == 2 and pack.cargo.used_slots() == 2, "Recover both separately.")
+	_check(hud.xp == 50, "Dropping and recovering tools gives no XP.")
 	moon._session = session
 	_click(panel._close.get_global_rect().get_center())
 	_check(not panel.visible and not moon._desk, "Close the bench.")
+	hud._process(5.0)
+	_check(not hud.visible and not hud.is_processing(), "The Fabrication tracker fades after leaving.")
 	quit(_failures)
 
 

@@ -243,7 +243,20 @@ offset_right = -16.0
 offset_bottom = 110.0
 mouse_filter = 2
 script = ExtResource("13_mining_hud")
-refining = true
+skill = "Refining"
+
+[node name="FabricationHUD" type="Control" parent="."]
+visible = false
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -286.0
+offset_top = 16.0
+offset_right = -16.0
+offset_bottom = 110.0
+mouse_filter = 2
+script = ExtResource("13_mining_hud")
+skill = "Fabrication"
 
 [node name="RefinePanel" type="Control" parent="."]
 visible = false

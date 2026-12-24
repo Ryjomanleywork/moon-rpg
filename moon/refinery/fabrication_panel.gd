@@ -4,6 +4,7 @@ extends "res://moon/refinery/station_panel.gd"
 signal craft_requested(product: String)
 
 const PRODUCT := "impact_pickaxe"
+const HAMMER := preload("res://moon/refinery/hammer.svg")
 const SHORT := Color("ffad7b")
 var _craft: Button
 var _recipe: Dictionary
@@ -59,13 +60,15 @@ func refresh() -> void:
 
 func _draw() -> void:
 	_draw_frame()
-	draw_string(FONT, Vector2(19, 38), "Fabrication bench", HORIZONTAL_ALIGNMENT_LEFT, 290, 29, TEXT)
+	draw_texture(HAMMER, Vector2(17, 13))
+	draw_string(FONT, Vector2(55, 38), "Fabrication bench", HORIZONTAL_ALIGNMENT_LEFT, 256, 29, TEXT)
 	if _recipe.is_empty():
 		return
 	draw_rect(Rect2(16, 52, 330, 58), INK)
 	draw_rect(Rect2(18, 54, 326, 54), Color("224050"))
 	draw_texture(Pack.ICONS[Cargo.IMPACT_PICK], Vector2(26, 63))
-	draw_string(FONT, Vector2(72, 77), Cargo.IMPACT_PICK, HORIZONTAL_ALIGNMENT_LEFT, 264, 25, GOLD)
+	draw_string(FONT, Vector2(72, 77), Cargo.IMPACT_PICK, HORIZONTAL_ALIGNMENT_LEFT, 200, 25, GOLD)
+	draw_string(FONT, Vector2(271, 77), "+%d XP" % _recipe.xp, HORIZONTAL_ALIGNMENT_RIGHT, 64, 21, Color("97ffe0"))
 	var stats := "Mining Lv. %d     %s s / swing" % [_recipe.level, String.num(_recipe.seconds, 2)]
 	draw_string(FONT, Vector2(72, 99), stats, HORIZONTAL_ALIGNMENT_LEFT, 266, 21, Pack.CYAN)
 	var y := 117

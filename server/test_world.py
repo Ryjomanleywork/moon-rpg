@@ -71,8 +71,33 @@ class WorldTests(unittest.TestCase):
         self.assertEqual(upgraded.piles(), [dict(id=1, x=3, z=-3.5, amount=4, item=LUNAR)])
         self.assertEqual(pilot.writer.messages[0]["mining"], skill_progress(0))
         self.assertEqual(pilot.writer.messages[0]["refining"], skill_progress(0))
+        self.assertEqual(pilot.writer.messages[0]["fabrication"], skill_progress(0))
         self.assertEqual(pilot.equipped, STARTER)
-        self.assertEqual(upgraded.db.execute("PRAGMA user_version").fetchone(), (5,))
+        self.assertEqual(upgraded.db.execute("PRAGMA user_version").fetchone(), (6,))
+
+    def test_fabrication_rewards_only_the_crafter_and_survives_restart(self):
+        a, b = self.a, self.b
+        a.x, a.z = b.x, b.z = BENCH
+        a.mining_xp, a.refining_xp = 150, 75
+        a.add(8, LUNAR_BAR)
+        a.add(6, IRON_BAR)
+        self.assertEqual(a.writer.messages[0]["pickaxes"][IMPACT]["xp"], 25)
+        self.act(a, "craft", product=IMPACT, xp=999, fabrication_xp=999)
+        self.assertEqual(a.writer.messages[-1]["fabrication"], skill_progress(25))
+        self.act(a, "equip", slot=2, item=IMPACT)
+        self.act(a, "craft", product=IMPACT)
+        self.assertEqual(a.writer.messages[-1]["fabrication"], skill_progress(50))
+        self.assertFalse(any("fabrication" in m for m in b.writer.messages[1:]))
+        self.restart()
+        self.assertEqual(self.a.writer.messages[0]["fabrication"], dict(level=2, xp=50, start=50, target=150))
+        self.assertEqual((self.a.mining_xp, self.a.refining_xp), (150, 75))
+        self.assertEqual((self.a.equipped, self.a.items.count(IMPACT)), (IMPACT, 1))
+        self.assertEqual(sum(self.a.slots), 2)
+        self.b.x, self.b.z = BENCH
+        self.act(self.a, "drop", slot=self.a.items.index(IMPACT), all=True, x=self.a.x, z=self.a.z)
+        self.act(self.b, "take", id=self.world.piles()[0]["id"])
+        self.assertIn(IMPACT, self.b.items)
+        self.assertEqual((self.a.fabrication_xp, self.b.fabrication_xp), (50, 0))
 
     def test_craft_then_swap_picks_across_restarts(self):
         a = self.a
@@ -199,8 +224,10 @@ class WorldTests(unittest.TestCase):
         self.act(a, "craft", product=IMPACT)
         self.assertEqual(a.writer.messages[-1]["reason"], "full")
         self.assertEqual(a.slots[:2], [5, 4])
+        self.assertEqual(a.fabrication_xp, 0)
         a.remove(0, 1)
         self.act(a, "craft", product=IMPACT)
+        self.assertEqual(a.fabrication_xp, 25)
         self.assertEqual((a.items[0], a.slots[0], a.slots[1]), (IMPACT, 1, 1))
         self.act(a, "equip", slot=0, item=IMPACT)
         self.assertEqual(a.items[0], STARTER)

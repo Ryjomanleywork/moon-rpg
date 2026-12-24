@@ -4,6 +4,18 @@ A low-poly space RPG prototype in Godot 4.7.2.
 
 ![The first colonist in the lunar test scene](docs/colonist-on-moon.png)
 
+## Step 1.6.1 · Fabrication XP
+
+Every Impact Alloy pickaxe you make at the outdoor workbench earns **25 Fabrication XP**, including spares. The recipe shows its XP reward. The hammer tracker shows your Fabrication level and progress while you use the bench.
+
+| Fabrication level | Total XP | Pickaxes crafted |
+| --- | ---: | ---: |
+| 1 | 0 | 0 |
+| 2 | 50 | 2 |
+| 3 | 150 | 6 |
+
+Each pilot starts at Level 1 with zero Fabrication XP. The server saves the tool, materials spent and XP together. Picking up or equipping a tool gives no XP. The Impact Alloy recipe still requires Mining level 3 and is available from Fabrication level 1.
+
 ## Step 1.6 · Fabricate a pickaxe
 
 Look east of the blue lunar ore rock for the freestanding workbench with a blue task light and gold clamps. Click it to walk over and see the recipe. At **Mining level 3**, select **Craft pickaxe** to turn **4 lunar bars and 3 meteoric iron bars** into an Impact Alloy pickaxe. Mining the eight lunar ore and six meteoric iron yourself earns 170 XP, enough to unlock the recipe.
