@@ -31,7 +31,7 @@ func _run() -> void:
 	var tab_b := pack._tabs[1].get_global_rect().get_center()
 	var slot := pack.global_position + Vector2(37, 131)
 	var other := slot + Vector2(98, 49)
-	var last := slot + Vector2(196, 161)
+	var last := slot + Vector2(196, 147)
 	_click(slot, MOUSE_BUTTON_RIGHT)
 	_check(not menu.visible and not _moon._menu.visible, "No options on empty slots.")
 
@@ -67,10 +67,11 @@ func _run() -> void:
 
 	_button(last, true)
 	_motion(tab_a)
-	_motion(Vector2(350, 280))
-	_button(Vector2(350, 280), false)
+	var header := pack.global_position + Vector2(50, 31)
+	_motion(header)
+	_button(header, false)
 	_check(pack._bay == 1 and cargo.slot_of(ITEM) == 39 and _moon._route.is_empty(),
-			"Releasing off the pack cancels, without walking.")
+			"Releasing on the header cancels, without walking or dropping.")
 	_button(last, true)
 	_motion(tab_a)
 	var escape := InputEventKey.new()
@@ -122,7 +123,114 @@ func _run() -> void:
 		_advance(240)
 		_check(cargo.count(ITEM) == 3 and _moon._drops.get_child_count() == 0,
 				"Arrival restores the stack exactly once.")
+	if not _failures:
+		_test_distribution()
 	quit(_failures)
+
+
+func _test_distribution() -> void:
+	var pack := _moon._pack
+	var cargo := pack.cargo
+	var slot := pack.global_position + Vector2(37, 131)
+	var other := slot + Vector2(49, 0)
+	var third := slot + Vector2(98, 49)
+	var world := Vector2(340, 270)
+	var tab_b := pack._tabs[1].get_global_rect().get_center()
+	var camera := root.get_camera_3d()
+	var yaw := _moon._rig.rotation.y
+	pack.store_ore(5)
+	_check(cargo.count_at(0) == 8, "Start the split with eight pieces.")
+	_button(slot, true)
+	_motion(other)
+	_check(pack._ghost.get_global_rect().get_center() == other, "Ore centered at mouse.")
+	_place(other)
+	_check(cargo.count_at(0) == 7 and cargo.count_at(1) == 1 and pack._ghost.visible,
+			"One right-click places one and keeps dragging.")
+	_place(other)
+	_button(other, false)
+	_check(cargo.count_at(0) == 6 and cargo.count_at(1) == 2 and pack.ore_count() == 8,
+			"Second click adds one, release over that stack preserves the split.")
+	_check(not _moon._ore_menu.visible and not _moon._menu.visible and _moon._route.is_empty()
+			and _moon._rig.rotation.y == yaw, "Splitting stays inside the pack controls.")
+
+	# Drops chosen from the menu operate on only the selected stack.
+	_click(other, MOUSE_BUTTON_RIGHT)
+	_check(_moon._ore_menu.get_node("Rows/Heading").text == "Lunar ore × 2", "Menu shows stack size.")
+	_choose("Drop")
+	_check(cargo.count_at(1) == 1 and cargo.count_at(0) == 6, "Drop one from the selected slot.")
+	_click(other, MOUSE_BUTTON_RIGHT)
+	_choose("DropAll")
+	_check(cargo.count_at(1) == 0 and cargo.count_at(0) == 6, "Drop all leaves other stacks alone.")
+
+	_button(slot, true)
+	_motion(other)
+	_place(other)
+	_motion(tab_b)
+	_motion(third)
+	_place(third)
+	pack.store_ore()
+	_check(cargo.count_at(0) == 5 and cargo.count_at(1) == 1 and cargo.count_at(27) == 1,
+			"Distribute across bays, keeping incoming ore with the original.")
+	_motion(world)
+	_check(pack._ghost.get_global_rect().get_center() == world and pack._outside,
+			"Pointer stays attached over the world.")
+	_button(world, false)
+	_check(pack.ore_count() == 2 and cargo.used_slots() == 2 and cargo.count_at(0) == 0,
+			"Dragging out drops exactly the held remainder.")
+	_check(_moon._route.is_empty() and not _moon._menu.visible, "Ground drop never walks.")
+	var pile := _moon._drops.get_child(0) as Ore
+	_check(pile.amount == 7, "Two menu drops and a five-piece drag are recoverable.")
+	_click(camera.unproject_position(pile.position + Ore.CENTER))
+	_check(pack.ore_count() == 9 and cargo.count_at(1) == 8, "Pickup restores the entire pile.")
+
+	_button(other, true)
+	_motion(third)
+	_place(third)
+	_motion(slot)
+	_button(slot, false)
+	_check(cargo.count_at(0) == 7 and cargo.count_at(7) == 1 and cargo.count_at(27) == 1,
+			"Move the remainder to a different slot after placing one.")
+	_button(third, true)
+	_motion(slot)
+	_place(slot)
+	_check(not pack._ghost.visible and cargo.count_at(0) == 8 and cargo.count_at(7) == 0,
+			"Placing the last piece finishes the drag.")
+	_motion(world)
+	_button(world, false)
+	_check(_moon._drops.get_child_count() == 0 and pack.ore_count() == 9,
+			"Left release after exhausting a stack cannot drop anything else.")
+	_button(slot, true)
+	_motion(tab_b)
+	_motion(third)
+	_button(third, false)
+	_check(pack._latest == 27 and cargo.count_at(27) == 9 and cargo.used_slots() == 1,
+			"Release over a matching stack merges the two across bays.")
+	_button(third, true)
+	_motion(slot)
+	_place(slot)
+	_motion(world)
+	var escape := InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	escape.pressed = true
+	root.push_input(escape, true)
+	_button(world, false)
+	_check(cargo.count_at(20) == 1 and cargo.count_at(27) == 8 and not pack._ghost.visible
+			and _moon._drops.get_child_count() == 0, "Escape cancels a world drop after placing one.")
+	_button(third, true)
+	_motion(world)
+	_button(world, false)
+	_check(pack.ore_count() == 1 and cargo.count_at(20) == 1 and pack._latest == 20
+			and _moon._drops.get_child_count() == 1, "A fresh drag out drops the whole held stack.")
+
+
+func _place(point: Vector2) -> void:
+	var event := InputEventMouseButton.new()
+	event.position = point
+	event.button_index = MOUSE_BUTTON_RIGHT
+	for down in [true, false]:
+		event.button_mask = MOUSE_BUTTON_MASK_LEFT | (MOUSE_BUTTON_MASK_RIGHT if down else 0)
+		event.pressed = down
+		root.push_input(event, true)
 
 
 func _test_slots() -> void:
@@ -133,8 +241,14 @@ func _test_slots() -> void:
 			and not cargo.move_stack(1, 2), "Reject invalid moves.")
 	_check(cargo.move_stack(0, 20) and cargo.slot_of(&"Sample") == 0 and cargo.slot_of(ITEM) == 20
 			and cargo.count(ITEM) == 4, "Swap occupied slots without changing quantities.")
-	_check(not cargo.remove(ITEM, 5) and not cargo.remove(ITEM, -1)
+	_check(not cargo.remove_at(20, 5) and not cargo.remove_at(20, -1)
 			and cargo.count(ITEM) == 4, "Reject invalid quantities.")
+	_check(not cargo.place_one(20, 0) and not cargo.place_one(20, 20)
+			and not cargo.place_one(20, -1), "Reject unrelated stacks, self and invalid slots.")
+	_check(cargo.place_one(20, 1) and cargo.count_at(20) == 3 and cargo.count_at(1) == 1
+			and cargo.used_slots() == 3, "A split occupies an independent slot.")
+	_check(cargo.move_stack(1, 20) and cargo.count_at(20) == 4 and cargo.used_slots() == 2,
+			"Moving onto matching ore merges both stacks.")
 
 
 func _choose(action: String) -> void:

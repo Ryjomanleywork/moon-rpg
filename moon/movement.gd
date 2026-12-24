@@ -30,6 +30,7 @@ var _interactive_faces: Dictionary[int, Boulder] = {}
 var _route := PackedVector2Array()
 var _mining_target: Boulder
 var _pickup_target: OrePile
+var _ore_slot := -1
 var _strike_pending := false
 
 @onready var _player: Node3D = $Colonist
@@ -67,11 +68,12 @@ func _ready() -> void:
 	_menu.walk_requested.connect(_walk_to)
 	_menu.mine_requested.connect(_mine)
 	_menu.examine_requested.connect(_examine)
-	_pack.ore_options_requested.connect(_ore_menu.present)
+	_pack.ore_options_requested.connect(_open_ore_options)
+	_pack.ore_drop_requested.connect(_drop_ore)
 	_pack.ore_count_changed.connect(_refresh_ore_count)
 	$OreMenu/Rows/Examine.pressed.connect(_examine_ore)
-	$OreMenu/Rows/Drop.pressed.connect(_drop_ore.bind(false))
-	$OreMenu/Rows/DropAll.pressed.connect(_drop_ore.bind(true))
+	$OreMenu/Rows/Drop.pressed.connect(_drop_selected_ore.bind(false))
+	$OreMenu/Rows/DropAll.pressed.connect(_drop_selected_ore.bind(true))
 	_animation.mixer_applied.connect(_update_strike)
 	_animation.animation_finished.connect(_finish_swing)
 	_pickaxe.hide()
@@ -225,18 +227,29 @@ func _examine(point: Vector2, description: String) -> void:
 	_show_message(description)
 
 
-func _refresh_ore_count(amount: int) -> void:
-	$OreMenu/Rows/Heading.text = "Lunar ore × %d" % amount
+func _open_ore_options(point: Vector2, slot: int) -> void:
+	_ore_slot = slot
+	_refresh_ore_count()
+	_ore_menu.present(point)
+
+
+func _refresh_ore_count() -> void:
+	$OreMenu/Rows/Heading.text = "Lunar ore × %d" % _pack.cargo.count_at(_ore_slot)
 
 
 func _examine_ore() -> void:
 	_ore_menu.hide()
-	_show_message("Lunar ore × %d. Silver threads run through the blue crystals." % _pack.ore_count())
+	var amount := _pack.cargo.count_at(_ore_slot)
+	_show_message("Lunar ore × %d. Silver threads run through the blue crystals." % amount)
 
 
-func _drop_ore(whole_stack: bool) -> void:
+func _drop_selected_ore(whole_stack: bool) -> void:
 	_ore_menu.hide()
-	var amount := _pack.ore_count() if whole_stack else 1
+	_drop_ore(_ore_slot, whole_stack)
+
+
+func _drop_ore(slot: int, whole_stack := true) -> void:
+	var amount := _pack.cargo.count_at(slot) if whole_stack else 1
 	# Aim just to the left of the boots in camera space. Try another side at a wall.
 	var start := Vector2(_player.position.x, _player.position.z)
 	var offset := Vector2(-0.78, 0.18).rotated(-_rig.rotation.y)
@@ -245,7 +258,7 @@ func _drop_ore(whole_stack: bool) -> void:
 		if goal.distance_to(start) < 0.55:
 			continue
 		var ground := _ground.intersect_ray(Vector3(goal.x, 5.0, goal.y), Vector3.DOWN)
-		if ground.is_empty() or not _pack.remove_ore(amount):
+		if ground.is_empty() or not _pack.remove_ore(slot, amount):
 			return
 		_place_ore(ground.position, amount)
 		if amount == 1:

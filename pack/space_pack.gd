@@ -1,8 +1,9 @@
 extends Control
 ## Two drawers, with one small readout for the latest pickup when folded.
 
-signal ore_options_requested(point: Vector2)
-signal ore_count_changed(amount: int)
+signal ore_options_requested(point: Vector2, slot: int)
+signal ore_drop_requested(slot: int)
+signal ore_count_changed
 
 const Cargo := preload("res://pack/cargo.gd")
 const CASE := preload("res://pack/case.svg")
@@ -22,6 +23,8 @@ var _flash := 0.0
 var _pulse: Tween
 var _source := -1
 var _destination := -1
+var _last_placed := -1
+var _outside := false
 var _press: Vector2
 var _hover := -1
 
@@ -67,13 +70,14 @@ func ore_count() -> int:
 
 
 func store_ore(amount := 1) -> bool:
-	return cargo.add(Cargo.LUNAR_ORE, _bay, amount)
+	return cargo.add(Cargo.LUNAR_ORE, _bay, amount, _latest)
 
 
-func remove_ore(amount: int) -> bool:
-	if not cargo.remove(Cargo.LUNAR_ORE, amount):
+func remove_ore(slot: int, amount: int) -> bool:
+	if cargo.item_at(slot) != Cargo.LUNAR_ORE or not cargo.remove_at(slot, amount):
 		return false
-	_latest = cargo.slot_of(Cargo.LUNAR_ORE)
+	if cargo.count_at(_latest) == 0:
+		_latest = cargo.slot_of(Cargo.LUNAR_ORE)
 	_refresh_count()
 	_set_hover(-1)
 	queue_redraw()
@@ -81,9 +85,9 @@ func remove_ore(amount: int) -> bool:
 
 
 func _refresh_count() -> void:
-	var width := 54 if _latest < 0 else 112 + _quantity(_latest).length() * 12
+	var width := 54 if _latest < 0 else 112 + _quantity(ore_count()).length() * 12
 	_quick.offset_left = size.x - width
-	ore_count_changed.emit(ore_count())
+	ore_count_changed.emit()
 
 
 func _on_pickup(slot: int) -> void:
@@ -102,8 +106,7 @@ func _set_flash(value: float) -> void:
 	queue_redraw()
 
 
-func _quantity(slot: int) -> String:
-	var n := cargo.count(cargo.item_at(slot))
+func _quantity(n: int) -> String:
 	if n >= 1000000:
 		return "%dM" % (n / 1000000)
 	if n >= 10000:
@@ -114,7 +117,7 @@ func _quantity(slot: int) -> String:
 func _slot_rect(slot: int) -> Rect2:
 	var i := slot % Cargo.BAY_SIZE
 	var row := i / COLUMNS
-	var pos := Vector2(14 + (i % COLUMNS) * 49, 108 + row * 49 + (row / 2) * 14)
+	var pos := Vector2(14 + (i % COLUMNS) * 49, 108 + row * 49)
 	return Rect2(pos, SLOT.get_size())
 
 
@@ -146,30 +149,30 @@ func _on_case_input(event: InputEvent) -> void:
 		if event.pressed:
 			_press_slot(event)
 		elif event.button_index == MOUSE_BUTTON_LEFT and _source >= 0:
-			if _ghost.visible:
-				_drag_to(event.position)
-			_end_drag(_ghost.visible)
+			_release_stack(event.position)
 
 
 func _press_slot(event: InputEventMouseButton) -> void:
-	if event.button_index == MOUSE_BUTTON_RIGHT and _source >= 0:
-		_end_drag()
+	if event.button_index == MOUSE_BUTTON_RIGHT and (_source >= 0 or event.button_mask & MOUSE_BUTTON_MASK_LEFT):
+		if _source >= 0 and _ghost.visible:
+			_place_one(event.position)
 		return
 	var slot := _slot_at(event.position)
 	if slot < 0 or cargo.item_at(slot).is_empty() or event.alt_pressed:
 		return
 	var left := event.button_index == MOUSE_BUTTON_LEFT
 	if event.button_index == MOUSE_BUTTON_RIGHT or (left and event.ctrl_pressed):
-		ore_options_requested.emit(global_position + event.position)
+		ore_options_requested.emit(global_position + event.position, slot)
 	elif left:
 		_source = slot
 		_press = event.position
 
 
 func _drag_to(point: Vector2) -> void:
+	_set_hover(-1)
 	_ghost.show()
-	_ghost.position = (point + Vector2(10, -48)).round().clamp(
-			-global_position, get_viewport_rect().size - global_position - _ghost.size)
+	_ghost.position = (point - _ghost.size * 0.5).round()
+	_outside = not _case.get_rect().has_point(point)
 	_destination = _slot_at(point)
 	for i in _tabs.size():
 		if _tabs[i].get_rect().has_point(point):
@@ -181,16 +184,49 @@ func _drag_to(point: Vector2) -> void:
 	queue_redraw()
 
 
-func _end_drag(commit := false) -> void:
-	if commit and cargo.move_stack(_source, _destination):
+func _place_one(point: Vector2) -> void:
+	_drag_to(point)
+	var slot := _slot_at(point)
+	if not cargo.place_one(_source, slot):
+		return
+	_last_placed = slot
+	_ghost.queue_redraw()
+	if cargo.count_at(_source) == 0:
 		if _latest == _source:
-			_latest = _destination
-		elif _latest == _destination:
-			_latest = _source
-	else:
+			_latest = slot
+		_end_drag(true)
+
+
+func _release_stack(point: Vector2) -> void:
+	if not _ghost.visible:
+		_end_drag()
+		return
+	_drag_to(point)
+	if _outside and get_viewport_rect().has_point(global_position + point):
+		ore_drop_requested.emit(_source)
+		_end_drag()
+		return
+	# Releasing where we just placed a single piece must not undo the split.
+	if _destination >= 0 and _destination == _last_placed:
+		_end_drag(true)
+		return
+	if not cargo.move_stack(_source, _destination):
+		_end_drag()
+		return
+	if _latest == _source:
+		_latest = _destination
+	elif _latest == _destination and cargo.count_at(_source) > 0:
+		_latest = _source
+	_end_drag(true)
+
+
+func _end_drag(keep_bay := false) -> void:
+	if not keep_bay:
 		_select(_source / Cargo.BAY_SIZE)
 	_source = -1
 	_destination = -1
+	_last_placed = -1
+	_outside = false
 	_ghost.hide()
 	_set_hover(-1)
 	queue_redraw()
@@ -226,37 +262,51 @@ func _draw() -> void:
 		if item.is_empty():
 			continue
 		label = item
-		_draw_stack(self, slot, rect.position)
 		if slot == _source and _ghost.visible:
-			draw_rect(rect, Color(INK, 0.65))
+			draw_rect(rect.grow(-1), Color(GOLD, 0.55), false, 2)
+		else:
+			_draw_stack(slot, rect.position)
 
 	# The player can watch another bay without losing track of an incoming stack.
 	if _ghost.visible:
-		label = "Move stack" if _destination >= 0 else "Esc to cancel"
+		if _outside:
+			label = "Drop stack"
+		elif _destination < 0 or _destination == _source:
+			label = "Return stack"
+		elif _destination == _last_placed:
+			label = "Keep split"
+		elif cargo.item_at(_destination) == cargo.item_at(_source):
+			label = "Merge stacks"
+		else:
+			label = "Move stack"
 	elif _latest >= 0 and _latest / Cargo.BAY_SIZE != _bay and _flash > 0.0:
 		label = "+1 in " + _tabs[_latest / Cargo.BAY_SIZE].text
-	draw_string(FONT, Vector2(20, 345), label, HORIZONTAL_ALIGNMENT_LEFT, 131, 22, CYAN)
+	draw_string(FONT, Vector2(20, 331), label, HORIZONTAL_ALIGNMENT_LEFT, 131, 22, GOLD if _outside else CYAN)
 	var used := "%d / %d slots" % [cargo.used_slots(), Cargo.CAPACITY]
-	draw_string(FONT, Vector2(143, 345), used, HORIZONTAL_ALIGNMENT_RIGHT, 107, 22, Color("b0c3d5"))
+	draw_string(FONT, Vector2(143, 331), used, HORIZONTAL_ALIGNMENT_RIGHT, 107, 22, Color("b0c3d5"))
 
 
 func _draw_preview() -> void:
 	if _source < 0:
 		return
-	_ghost.draw_texture(SLOT, Vector2.ZERO)
-	_ghost.draw_rect(Rect2(Vector2.ONE, _ghost.size - Vector2(2, 2)), GOLD, false, 2)
-	_draw_stack(_ghost, _source, Vector2.ZERO)
+	# Only the ore travels with the pointer. Leave the target's count visible.
+	var center := (_ghost.size - ORE.get_size()) * 0.5
+	_ghost.draw_texture(ORE, center, Color(1, 1, 1, 0.86))
+	_draw_amount(_ghost, _source, Vector2(0, 12), HORIZONTAL_ALIGNMENT_LEFT)
 
 
-func _draw_stack(canvas: Control, slot: int, pos: Vector2) -> void:
+func _draw_stack(slot: int, pos: Vector2) -> void:
 	if cargo.item_at(slot) == Cargo.LUNAR_ORE:
 		var flash := _flash if slot == _latest else 0.0
-		canvas.draw_texture(ORE, pos + Vector2(3, 2), Color.WHITE * (1.0 + flash * 0.7))
-	var amount := _quantity(slot)
+		draw_texture(ORE, pos + Vector2(3, 2), Color.WHITE * (1.0 + flash * 0.7))
+	_draw_amount(self, slot, pos + Vector2(1, 43), HORIZONTAL_ALIGNMENT_RIGHT)
+
+
+func _draw_amount(canvas: Control, slot: int, baseline: Vector2, align: HorizontalAlignment) -> void:
+	var amount := _quantity(cargo.count_at(slot))
 	var pixels := 22 if amount.length() <= 3 else 18
-	var baseline := pos + Vector2(1, 43)
-	canvas.draw_string_outline(FONT, baseline, amount, HORIZONTAL_ALIGNMENT_RIGHT, 42, pixels, 4, INK)
-	canvas.draw_string(FONT, baseline, amount, HORIZONTAL_ALIGNMENT_RIGHT, 42, pixels, GOLD)
+	canvas.draw_string_outline(FONT, baseline, amount, align, 42, pixels, 4, INK)
+	canvas.draw_string(FONT, baseline, amount, align, 42, pixels, GOLD)
 
 
 func _draw_quick() -> void:
@@ -268,5 +318,5 @@ func _draw_quick() -> void:
 	if _latest >= 0:
 		draw_texture(ORE, rect.position + Vector2(7, 8), Color.WHITE * (1.0 + _flash * 0.7))
 		draw_rect(Rect2(rect.end - Vector2(54, 42), Vector2(2, 32)), Color("526579"))
-		draw_string(FONT, rect.position + Vector2(45, 34), _quantity(_latest),
+		draw_string(FONT, rect.position + Vector2(45, 34), _quantity(ore_count()),
 				HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 103, 26, GOLD)

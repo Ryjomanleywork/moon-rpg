@@ -4,11 +4,16 @@ A low-poly space RPG prototype in Godot 4.7.2.
 
 ![The first colonist in the lunar test scene](docs/colonist-on-moon.png)
 
-## Step 1.4.11 · Organize the Space Pack
+## Step 1.4.12 · Split, merge and drop stacks
 
-Drag a stack to a slot to move it. Drag across **Bay A** or **Bay B** to open that drawer and choose a slot. Release on the other tab to use its first empty slot. Press **Esc** or release outside the pack to cancel. Ore mined during a drag stays with the stack.
+Each bay has one continuous grid of 20 slots. Hold the left mouse button to drag a stack. Move over the other bay's tab to open it, or release on that tab to use its first free slot.
 
-Right-click or Control-click lunar ore to **Examine**, **Drop one**, or **Drop all**. The menu shows the current stack count, even while mining. Dropped ore appears as blue crystals by your boots. Nearby drops share a pile. Left-click a pile to collect it, walking over first if needed. Loose ore lasts for the current play session.
+- **Split** by right-clicking an empty slot while dragging. Each right-click puts one piece in that slot, even if it already holds ore. Release there to leave the rest in its original slot, or keep dragging the remainder elsewhere.
+- **Merge** by dragging one stack onto another of the same kind and releasing the left button.
+- **Drop** the held stack by releasing over the game world. Left-click the crystals by your boots to pick them up. Nearby drops share a pile.
+- **Cancel** with Esc. Pieces already placed stay where you put them.
+
+Right-click or Control-click a stack without dragging to **Examine**, **Drop one**, or **Drop all**. These actions apply only to that stack. The folded Space Pack shows the total across both bays. Items last for the current play session.
 
 ## Step 1.4.10 · Left-click mining
 
@@ -16,7 +21,7 @@ Left-click the tall blue-gray ore rock to mine it. A red X flashes where you cli
 
 ## Step 1.4.9 · Space Pack
 
-Click **Bay A** or **Bay B** in the bottom-right Space Pack. Each drawer has 20 slots. The first piece of lunar ore goes into the selected drawer if it has space. Later hits add to the same stack wherever it is. The gold number shows the quantity and the footer counts occupied slots across both drawers.
+Click **Bay A** or **Bay B** in the bottom-right Space Pack. The first piece of lunar ore goes into the selected drawer if it has space. Later hits add to the original stack wherever it is. If you remove it, new ore goes to the first remaining stack. The gold number on each stack shows its quantity and the footer counts occupied slots across both drawers.
 
 Click the **Space Pack** header to fold it down to the latest pickup and its quantity. Click the pack icon to reopen the same drawer. Mining continues while you switch drawers or fold the pack. Items last for the current play session.
 

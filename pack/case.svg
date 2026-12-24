@@ -1,18 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="270" height="364" viewBox="0 0 270 364">
+<svg xmlns="http://www.w3.org/2000/svg" width="270" height="350" viewBox="0 0 270 350">
   <!-- Clipped steel rim and recessed face -->
-  <path fill="#080f19" d="M13 0h244l13 13v338l-13 13H13L0 351V13z"/>
-  <path fill="#92a3b7" d="M14 3h242l11 11v336l-11 11H14L3 350V14z"/>
-  <path fill="#222f41" d="m3 350 6-6 250-329 8-1v336l-11 11H14z"/>
-  <path fill="#43536a" d="M15 6h240l9 9v333l-9 9H15l-9-9V15z"/>
+  <path fill="#080f19" d="M13 0h244l13 13v324l-13 13H13L0 337V13z"/>
+  <path fill="#92a3b7" d="M14 3h242l11 11v322l-11 11H14L3 336V14z"/>
+  <path fill="#222f41" d="m3 336 6-6 250-315 8-1v322l-11 11H14z"/>
+  <path fill="#43536a" d="M15 6h240l9 9v319l-9 9H15l-9-9V15z"/>
   <path fill="#0b1521" d="M16 10h238l6 6v40H10V16z"/>
   <path fill="#192837" d="M17 12h236l5 5v36H12V17z"/>
   <path fill="#32465a" d="M17 12h236v2H17z"/>
-  <!-- Drawer runners -->
-  <path fill="#8492a3" d="M10 104h250v103H10zM10 216h250v103H10zM10 324h250v31H10z"/>
-  <path fill="#0a1421" d="M10 104h250v101H10zM10 216h250v101H10zM10 324h250v30H10z"/>
-  <path fill="#35465a" d="M12 106h246v97H12zM12 218h246v97H12z"/>
-  <path fill="#132131" d="M12 326h246v26H12z"/>
-  <path fill="#8291a1" d="M47 212h176v2H47z"/>
-  <path fill="#1a293b" d="M47 209h176v3H47zM14 208h29v7H14zM227 208h29v7h-29z"/>
-  <path fill="#efb457" d="m15 214 4-6h5l-4 6zm9 0 4-6h5l-4 6zm9 0 4-6h5l-4 6zm195 0 4-6h5l-4 6zm9 0 4-6h5l-4 6zm9 0 4-6h5l-4 6z"/>
+  <!-- One continuous grid and a separate readout -->
+  <path fill="#8492a3" d="M10 104h250v201H10zM10 310h250v31H10z"/>
+  <path fill="#0a1421" d="M10 104h250v199H10zM10 310h250v30H10z"/>
+  <path fill="#35465a" d="M12 106h246v195H12z"/>
+  <path fill="#132131" d="M12 312h246v26H12z"/>
 </svg>
