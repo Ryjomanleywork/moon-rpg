@@ -12,6 +12,7 @@
 [ext_resource type="Script" path="res://moon/mining_orbit.gd" id="10_orbit"]
 [ext_resource type="PackedScene" path="res://pack/space_pack.tscn" id="11_pack"]
 [ext_resource type="Script" path="res://moon/options_menu.gd" id="12_options"]
+[ext_resource type="Script" path="res://moon/mining_hud.gd" id="13_mining_hud"]
 
 [sub_resource type="ShaderMaterial" id="Material_stars"]
 shader = ExtResource("3_stars")
@@ -189,6 +190,18 @@ fov = 36.0
 [node name="MiningOrbit" type="Node2D" parent="."]
 visible = false
 script = ExtResource("10_orbit")
+
+[node name="MiningHUD" type="Control" parent="."]
+visible = false
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -286.0
+offset_top = 16.0
+offset_right = -16.0
+offset_bottom = 110.0
+mouse_filter = 2
+script = ExtResource("13_mining_hud")
 
 [node name="ClickMarker" type="Node2D" parent="."]
 script = ExtResource("7_marker")

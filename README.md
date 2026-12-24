@@ -4,6 +4,20 @@ A low-poly space RPG prototype in Godot 4.7.2.
 
 ![The first colonist in the lunar test scene](docs/colonist-on-moon.png)
 
+## Step 1.4.14 · Mining XP
+
+Mining a piece of lunar ore earns **10 XP**. A cyan number rises above your pilot when the server confirms a hit. The upper-right tracker shows your Mining level, lifetime XP and how much more you need. The bar fills for the current level, flashes gold when you level up and fades away four seconds after you stop mining.
+
+| Mining level | Total XP | Pieces mined |
+| --- | ---: | ---: |
+| 1 | 0 | 0 |
+| 2 | 50 | 5 |
+| 3 | 150 | 15 |
+| 4 | 320 | 32 |
+| 5 | 580 | 58 |
+
+Each pilot starts at Level 1 and keeps any existing ore. XP stays with the miner even if another player picks up the ore. The server saves XP with each ore reward. Levels currently track progress without changing swing speed or yield.
+
 ## Step 1.4.13 · Local multiplayer and character saves
 
 On Mac, press **F5** in Godot to play one pilot. To start two together, close existing game windows and double-click [Play Together.command](Play%20Together.command) in Finder. Click the window you want to control. The other pilot has a blue name above their head.

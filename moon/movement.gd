@@ -6,6 +6,7 @@ const Boulder := preload("res://moon/boulder.gd")
 const CameraRig := preload("res://moon/camera_rig.gd")
 const ClickMarker := preload("res://moon/click_marker.gd")
 const MiningOrbit := preload("res://moon/mining_orbit.gd")
+const MiningHUD := preload("res://moon/mining_hud.gd")
 const RockNavigation := preload("res://moon/rock_navigation.gd")
 const RockMenu := preload("res://moon/rock_menu.gd")
 const OrePile := preload("res://moon/ore_pile.gd")
@@ -40,6 +41,7 @@ var _strike_pending := false
 @onready var _pickaxe: MeshInstance3D = $Colonist/Rig/Skeleton3D/LunarPick
 @onready var _chips: CPUParticles3D = $RockChips
 @onready var _orbit: MiningOrbit = $MiningOrbit
+@onready var _mining_hud: MiningHUD = $MiningHUD
 @onready var _rig: CameraRig = $CameraRig
 @onready var _marker: ClickMarker = $ClickMarker
 @onready var _menu: RockMenu = $RockMenu
@@ -118,6 +120,7 @@ func _connection_notice(reason: String) -> void:
 	set_process_unhandled_input(false)
 	_rig.set_process_unhandled_input(false)
 	_cancel_route()
+	_mining_hud.clear()
 	_pack.hide()
 	_player.hide()
 	_menu.hide()
@@ -150,6 +153,7 @@ func _on_message(data: Dictionary) -> void:
 		"welcome":
 			get_window().title = "Astro Void · Pilot %d" % _session.pilot_id
 			_restore_position(data)
+			_mining_hud.restore(data.mining)
 			_pack.transfer_requested.connect(_request_transfer)
 			_pack.view_changed.connect(_save_view)
 			_message.hide()
@@ -162,6 +166,7 @@ func _on_message(data: Dictionary) -> void:
 			_cancel_route()
 			_restore_position(data)
 		"strike":
+			_mining_hud.award(data.mining)
 			_confirm_strike(data.available)
 		"stop":
 			_cancel_route()
@@ -338,6 +343,7 @@ func _stop_mining() -> void:
 	_mining_target = null
 	_strike_pending = false
 	_orbit.hide()
+	_mining_hud.finish()
 	_pickaxe.hide()
 	if _animation.assigned_animation == &"Mine":
 		_animation.play(&"RESET", 0.10, 0.0)
@@ -514,6 +520,7 @@ func _process(delta: float) -> void:
 			and is_zero_approx(angle_difference(yaw, _facing)):
 		_pickaxe.show()
 		_orbit.begin(_mining_target)
+		_mining_hud.begin()
 		_strike_pending = true
 		_animation.play(&"Mine", 0.10)
 		if _session:

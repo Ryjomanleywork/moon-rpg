@@ -7,7 +7,7 @@ import tempfile
 import time
 import unittest
 
-from world import FIRST_HIT, REFILL, SPIRE, SWING, World
+from world import FIRST_HIT, REFILL, SCHEMA, SPIRE, SWING, World, mining_progress
 
 
 class Inbox:
@@ -44,6 +44,47 @@ class WorldTests(unittest.TestCase):
         self.b = self.world.join("b" * 64, Inbox())
         self.a = self.world.join("a" * 64, Inbox())
 
+    def test_level_thresholds(self):
+        for level, start, target in [(1, 0, 50), (2, 50, 150), (3, 150, 320),
+                                     (4, 320, 580), (5, 580, 950)]:
+            for xp in (start, target - 1):
+                self.assertEqual(mining_progress(xp),
+                                 dict(level=level, xp=xp, start=start, target=target))
+
+    def test_upgrade_keeps_existing_ore_and_position(self):
+        path = Path(self.tmp.name) / "old.sqlite3"
+        old = sqlite3.connect(path)
+        old.executescript(SCHEMA)
+        identity, = self.world.db.execute("SELECT identity FROM characters WHERE id=?", (self.a.id,)).fetchone()
+        with old:
+            old.execute("INSERT INTO characters VALUES(1,?,3,-4,0.5,1,1,39)", (identity,))
+            old.execute("INSERT INTO inventory VALUES(1,39,'lunar_ore',17)")
+        old.close()
+        upgraded = World(path)
+        self.addCleanup(upgraded.db.close)
+        pilot = upgraded.join("a" * 64, Inbox())
+        self.assertEqual((pilot.x, pilot.z, pilot.yaw), (3, -4, 0.5))
+        self.assertEqual((pilot.bay, pilot.folded, pilot.primary, pilot.slots[39]), (1, True, 39, 17))
+        self.assertEqual(pilot.writer.messages[0]["mining"], mining_progress(0))
+        self.assertEqual(upgraded.db.execute("PRAGMA user_version").fetchone(), (2,))
+
+    def test_fifth_hit_levels_only_the_miner_and_survives_restart(self):
+        self.world.left = 5
+        self.a.x, self.a.z = SPIRE[0] - 1.8, SPIRE[1]
+        self.act(self.a, "mine", mining_xp=999)
+        self.advance(FIRST_HIT - 0.1)
+        self.assertEqual(self.a.mining_xp, 0)
+        self.advance(0.2)
+        for _ in range(4):
+            self.advance(SWING)
+        strikes = [m["mining"] for m in self.a.writer.messages if m["type"] == "strike"]
+        self.assertEqual(strikes, [mining_progress(xp) for xp in (10, 20, 30, 40, 50)])
+        self.assertFalse(any("mining" in m for m in self.b.writer.messages[1:]))
+        self.restart()
+        self.assertEqual(self.a.writer.messages[0]["mining"], dict(level=2, xp=50, start=50, target=150))
+        self.assertEqual(self.b.mining_xp, 0)
+        self.assertEqual(sum(self.a.slots), 5)
+
     def test_shared_last_piece_and_refill(self):
         initial = self.world.left = 3  # Two miners will compete for exactly one final piece.
         for player in (self.a, self.b):
@@ -59,6 +100,7 @@ class WorldTests(unittest.TestCase):
         self.assertEqual(self.world.left, 0)
         self.assertEqual(sum(self.a.slots + self.b.slots), initial)
         for p in (self.a, self.b):
+            self.assertEqual(p.mining_xp, sum(p.slots) * 10)
             self.assertIsNone(p.next_hit)
             self.assertEqual(p.writer.messages[-1], {"type": "vein", "available": False})
         self.restart()
@@ -93,6 +135,7 @@ class WorldTests(unittest.TestCase):
         self.act(self.b, "take", id=pile["id"])
         self.restart()
         self.assertEqual((sum(self.a.slots), sum(self.b.slots)), (4, 2))
+        self.assertEqual((self.a.mining_xp, self.b.mining_xp), (0, 0))
         self.assertEqual(self.world.piles(), [])
         self.act(self.a, "drop", slot=12, all=True, x=0.5, z=0)
         self.assertEqual(self.a.primary, 39)
@@ -110,6 +153,7 @@ class WorldTests(unittest.TestCase):
         self.act(self.a, "mine")
         self.act(self.a, "stop")
         self.advance(2)
+        self.assertEqual(self.a.mining_xp, 0)
         self.assertEqual(sum(self.a.slots), 0)
         self.a.add(1)
         self.act(self.a, "split", src=0, dst=-1)

@@ -19,6 +19,7 @@ SPIRE = (4.8, -3.95)
 FIRST_HIT = 53 / 60
 SWING = 1.5
 REFILL = 15
+LUNAR_ORE_XP = 10
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS characters (
     id INTEGER PRIMARY KEY, identity TEXT UNIQUE NOT NULL,
@@ -42,6 +43,17 @@ PRAGMA user_version=1;
 """
 
 
+def mining_progress(xp):
+    # Reaching level L costs (L² + 1) pieces beyond the previous level.
+    # Only lifetime XP is stored, so level and progress cannot drift apart.
+    level, start = 1, 0
+    while True:
+        target = start + 10 * ((level + 1) ** 2 + 1)
+        if xp < target:
+            return dict(xp=xp, level=level, start=start, target=target)
+        level, start = level + 1, target
+
+
 def coordinate(value):
     return type(value) in (float, int) and -15.5 <= value <= 15.5
 
@@ -52,7 +64,7 @@ def slot(value):
 
 class Player:
     def __init__(self, row, writer):
-        self.id, self.x, self.z, self.yaw, self.bay, folded, self.primary = row
+        self.id, self.x, self.z, self.yaw, self.bay, folded, self.primary, self.mining_xp = row
         self.folded = bool(folded)
         self.slots = [0] * SLOTS
         self.writer = writer
@@ -117,9 +129,9 @@ class World:
     def __init__(self, path):
         self.db = sqlite3.connect(path)
         version = self.db.execute("PRAGMA user_version").fetchone()[0]
-        if version not in (0, 1):
+        if version not in (0, 1, 2):
             raise RuntimeError("Unrecognized world database version")
-        if version == 1:
+        if version:
             # Keep the previous session's state, including any uncheckpointed WAL pages.
             backup = sqlite3.connect(str(path) + ".bak")
             try:
@@ -128,7 +140,17 @@ class World:
                 backup.close()
         self.db.execute("PRAGMA foreign_keys=ON")
         self.db.execute("PRAGMA journal_mode=WAL")
-        self.db.executescript(SCHEMA)
+        if version == 0:
+            self.db.executescript(SCHEMA)
+        if version < 2:
+            # Existing stacks can include pickups, so every character starts at zero XP.
+            self.db.executescript("""
+                BEGIN;
+                ALTER TABLE characters ADD COLUMN mining_xp INTEGER NOT NULL DEFAULT 0
+                    CHECK(mining_xp >= 0);
+                PRAGMA user_version=2;
+                COMMIT;
+            """)
         with self.db:
             self.db.execute("INSERT OR IGNORE INTO vein VALUES(1,?,0)", (random.randint(3, 5),))
         self.left, self.returns = self.db.execute("SELECT remaining,returns_at FROM vein WHERE id=1").fetchone()
@@ -149,7 +171,8 @@ class World:
             start_left = preferred == 1 if preferred else first
             self.db.execute("INSERT OR IGNORE INTO characters(id,identity,x,z,yaw) VALUES(?,?,?,-0.5,?)",
                             (preferred, identity, 0.5 if start_left else 3.4, math.radians(7)))
-            row = self.db.execute("SELECT id,x,z,yaw,bay,folded,preferred FROM characters WHERE identity=?",
+            row = self.db.execute("SELECT id,x,z,yaw,bay,folded,preferred,mining_xp "
+                                  "FROM characters WHERE identity=?",
                                   (identity,)).fetchone()
         if row[0] in self.online:
             return None
@@ -163,7 +186,7 @@ class World:
             raise ValueError("Invalid saved stack")
         self.online[p.id] = p
         p.send("welcome", id=p.id, **p.position(), **p.pack(), bay=p.bay, folded=p.folded,
-               available=self.left > 0, piles=self.piles())
+               available=self.left > 0, piles=self.piles(), mining=mining_progress(p.mining_xp))
         return p
 
     def leave(self, p):
@@ -172,8 +195,8 @@ class World:
                 self.checkpoint(p)
 
     def checkpoint(self, p, inventory=False):
-        self.db.execute("UPDATE characters SET x=?,z=?,yaw=?,bay=?,folded=?,preferred=? WHERE id=?",
-                        (p.x, p.z, p.yaw, p.bay, p.folded, p.primary, p.id))
+        self.db.execute("UPDATE characters SET x=?,z=?,yaw=?,bay=?,folded=?,preferred=?,mining_xp=? WHERE id=?",
+                        (p.x, p.z, p.yaw, p.bay, p.folded, p.primary, p.mining_xp, p.id))
         p.dirty = False
         if inventory:
             self.db.execute("DELETE FROM inventory WHERE owner=?", (p.id,))
@@ -267,12 +290,13 @@ class World:
             with self.db:
                 self.left -= 1
                 p.add(1)
+                p.mining_xp += LUNAR_ORE_XP
                 self.checkpoint(p, True)
                 if self.left == 0:
                     self.returns = wall + REFILL
                 self.db.execute("UPDATE vein SET remaining=?, returns_at=? WHERE id=1",
                                 (self.left, self.returns))
-            p.send("strike", **p.pack(), available=self.left > 0)
+            p.send("strike", **p.pack(), available=self.left > 0, mining=mining_progress(p.mining_xp))
             p.next_hit += SWING
             if self.left == 0:
                 for miner in self.online.values():
