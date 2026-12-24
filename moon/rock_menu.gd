@@ -8,6 +8,7 @@ signal examine_requested(point: Vector2, description: String)
 
 const Boulder := preload("res://moon/boulder.gd")
 const Workbench := preload("res://moon/workbench.gd")
+const Shop := preload("res://moon/shop/shop.gd")
 
 var _click: Vector2
 var _goal: Vector2
@@ -24,6 +25,7 @@ func _ready() -> void:
 
 func open_at(point: Vector2, goal: Vector2, rock: Boulder) -> void:
 	_desk = 0
+	$Rows/Heading.text = "Choose Option"
 	$Rows/Examine.text = "Examine rock"
 	_click = point
 	_goal = goal
@@ -40,6 +42,7 @@ func open_at(point: Vector2, goal: Vector2, rock: Boulder) -> void:
 
 
 func open_desk(point: Vector2, goal: Vector2, desk: int) -> void:
+	$Rows/Heading.text = Shop.MERCHANT if desk == Shop.ID else "Choose Option"
 	_click = point
 	_goal = goal
 	_desk = desk
@@ -51,6 +54,9 @@ func open_desk(point: Vector2, goal: Vector2, desk: int) -> void:
 	$Rows/Mine.disabled = false
 	$Rows/Examine.show()
 	$Rows/Examine.text = "Examine workbench" if desk == Workbench.ID else "Examine furnace"
+	if desk == Shop.ID:
+		$Rows/Mine.text = "Trade"
+		$Rows/Examine.text = "Examine " + Shop.MERCHANT
 	present(point)
 
 
@@ -74,6 +80,9 @@ func _mine() -> void:
 
 func _examine() -> void:
 	hide()
+	if _desk == Shop.ID:
+		examine_requested.emit(_click, "HOOT buys and sells ore, refined bars and Impact Alloy pickaxes.")
+		return
 	if _desk == Workbench.ID:
 		examine_requested.emit(_click, "A fabrication bench. Fit a new pickaxe head from refined bars.")
 		return

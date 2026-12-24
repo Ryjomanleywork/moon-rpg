@@ -4,6 +4,24 @@ A low-poly space RPG prototype in Godot 4.7.2.
 
 ![The first colonist in the lunar test scene](docs/colonist-on-moon.png)
 
+## Step 1.7 · HOOT & PYLE'S
+
+Find the teal shop west of the refinery. Click its sign or the lit entrance to walk inside. Left-click **HOOT** behind the counter, or right-click him and choose **Trade**.
+
+Choose an item on the left to buy it from HOOT or on the right to sell it from your Space Pack. Both bays count. Use **−**, **+** or **Max** to adjust the quantity. Check the total on **Buy** or **Sell** before clicking it. Press **Esc**, close the screen or walk away to finish.
+
+| Item | Buy from HOOT | Sell to HOOT | Opening stock |
+| --- | ---: | ---: | ---: |
+| Impact Alloy pickaxe | 125 cr | 100 cr | 2 |
+| Lunar ore | 5 cr | 3 cr | 12 |
+| Meteoric iron | 8 cr | 5 cr | 8 |
+| Lunar bar | 12 cr | 8 cr | 6 |
+| Meteoric iron bar | 20 cr | 14 cr | 4 |
+
+Your current tool and starter pickaxe stay protected. Each pilot starts with zero credits and can see their balance above the open Space Pack. Credits take no slots. Buying a pickaxe still requires a free slot per copy and Mining level 3 to equip it.
+
+Both pilots trade from the same stock. Goods you sell become available for either pilot to buy at the listed price while supplies last. The server saves the stock, wallet and pack together after each trade. Reopening the game preserves sold-out items.
+
 ## Step 1.6.1 · Fabrication XP
 
 Every Impact Alloy pickaxe you make at the outdoor workbench earns **25 Fabrication XP**, including spares. The recipe shows its XP reward. The hammer tracker shows your Fabrication level and progress while you use the bench.

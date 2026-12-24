@@ -7,8 +7,8 @@ import tempfile
 import time
 import unittest
 
-from world import (BAR_SECONDS, BENCH, DESKS, FIRST_HIT, IMPACT, IRON, IRON_BAR, LUNAR, LUNAR_BAR,
-                   METEOR, REFILL, SCHEMA, SPIRE, STARTER, SWING, World, skill_progress)
+from world import (BAR_SECONDS, BENCH, COUNTER, DESKS, FIRST_HIT, IMPACT, IRON, IRON_BAR, LUNAR, LUNAR_BAR,
+                   MARKET, METEOR, OPENING_STOCK, REFILL, SCHEMA, SPIRE, STARTER, SWING, World, skill_progress)
 
 
 class Inbox:
@@ -73,7 +73,79 @@ class WorldTests(unittest.TestCase):
         self.assertEqual(pilot.writer.messages[0]["refining"], skill_progress(0))
         self.assertEqual(pilot.writer.messages[0]["fabrication"], skill_progress(0))
         self.assertEqual(pilot.equipped, STARTER)
-        self.assertEqual(upgraded.db.execute("PRAGMA user_version").fetchone(), (6,))
+        self.assertEqual(upgraded.db.execute("PRAGMA user_version").fetchone(), (7,))
+        self.assertEqual(pilot.credits, 0)
+        self.assertEqual(upgraded.stock(), OPENING_STOCK)
+
+    def test_sell_spare_and_buy_back_after_restart(self):
+        a = self.a
+        a.x, a.z = COUNTER
+        a.mining_xp = 150
+        a.fabrication_xp = 50
+        a.add(1, IMPACT)
+        self.act(a, "equip", slot=0, item=IMPACT)
+        a.bay = 1
+        a.add(1, IMPACT)
+        a.add(5, IRON)
+        a.transfer(21, 4, True)
+        self.act(a, "trade", side="sell", item=IMPACT, amount=1, price=9999, credits=777)
+        self.assertEqual((a.credits, a.equipped, a.items[0], a.items[20]), (100, IMPACT, STARTER, None))
+        self.assertEqual(a.writer.messages[-1]["total"], 100)
+        self.assertEqual(self.b.writer.messages[-1], dict(type="stock", stock=self.world.stock()))
+        self.assertEqual(self.world.stock()[IMPACT], 3)
+        for item in (IMPACT, STARTER):
+            self.act(a, "trade", side="sell", item=item, amount=1)
+            self.assertEqual(a.writer.messages[-1]["type"], "trade_denied")
+        self.act(a, "trade", side="buy", item=IMPACT, amount=1, price=0)
+        self.assertEqual(a.writer.messages[-1]["reason"], "credits")
+        self.act(a, "trade", side="sell", item=IRON, amount=5)
+        self.restart()
+        self.assertEqual(self.a.writer.messages[0]["credits"], 125)
+        self.assertEqual(self.a.writer.messages[0]["stock"][IRON], OPENING_STOCK[IRON] + 5)
+        self.act(self.a, "trade", side="buy", item=IMPACT, amount=1)
+        self.restart()
+        self.assertEqual((self.a.credits, self.a.equipped, self.a.items[0]), (0, IMPACT, STARTER))
+        self.assertEqual(self.a.items[20], IMPACT)
+        self.assertEqual((self.a.fabrication_xp, self.b.credits), (50, 0))
+        self.assertEqual(self.world.stock()[IMPACT], 2)
+
+    def test_trader_rechecks_distance_inventory_and_requests(self):
+        p = self.a
+        p.add(2, LUNAR)
+        self.act(p, "trade", side="sell", item=LUNAR, amount=1, x=COUNTER[0], z=COUNTER[1])
+        self.assertEqual(p.writer.messages[-1]["reason"], "distance")
+        p.x, p.z = COUNTER
+        for amount in (True, 0, -1, 1.5, "1", 3, 2**85):
+            self.act(p, "trade", side="sell", item=LUNAR, amount=amount)
+            self.assertEqual(p.writer.messages[-1]["type"], "trade_denied")
+        for item in (None, [], "xyz", STARTER):
+            self.act(p, "trade", side="buy", item=item, amount=1)
+            self.assertEqual(p.writer.messages[-1]["reason"], "offer")
+        self.assertEqual((p.credits, p.slots[0], self.world.stock()), (0, 2, OPENING_STOCK))
+
+    def test_trader_shared_last_stock_and_full_pack(self):
+        for p in (self.a, self.b):
+            p.x, p.z = COUNTER
+            p.credits = 1000
+        a, b = self.a, self.b
+        a.add(39, LUNAR)
+        for i in range(1, 39):
+            a.transfer(0, i, True)
+        self.act(a, "trade", side="buy", item=IMPACT, amount=2)
+        self.assertEqual(a.writer.messages[-1]["reason"], "full")
+        self.assertEqual((a.credits, self.world.stock()[IMPACT]), (1000, 2))
+        self.act(b, "trade", side="buy", item=IMPACT, amount=2)
+        self.assertEqual((b.credits, b.items[:2], b.slots[:2]), (750, [IMPACT, IMPACT], [1, 1]))
+        self.act(a, "trade", side="buy", item=IMPACT, amount=1)
+        self.assertEqual(a.writer.messages[-1]["reason"], "stock")
+        a.add(1, IRON)
+        self.act(a, "trade", side="buy", item=IRON_BAR, amount=1)
+        self.assertEqual(a.writer.messages[-1]["reason"], "full")
+        self.act(a, "trade", side="buy", item=IRON, amount=2)
+        self.assertEqual((a.credits, a.slots[39]), (1000 - 2 * MARKET[IRON]["buy"], 3))
+        self.restart()
+        self.assertEqual(self.world.stock()[IMPACT], 0)
+        self.assertEqual(self.b.items.count(IMPACT), 2)
 
     def test_fabrication_rewards_only_the_crafter_and_survives_restart(self):
         a, b = self.a, self.b

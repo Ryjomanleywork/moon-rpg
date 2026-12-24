@@ -12,6 +12,7 @@ const Cargo := preload("res://pack/cargo.gd")
 const CASE := preload("res://pack/case.svg")
 const SLOT := preload("res://pack/slot.svg")
 const ICON := preload("res://pack/space_pack.svg")
+const CREDIT := preload("res://moon/shop/credit.svg")
 const ICONS := {
 	Cargo.LUNAR_ORE: preload("res://pack/lunar_ore.svg"),
 	Cargo.METEORIC_IRON: preload("res://pack/meteoric_iron.svg"),
@@ -28,6 +29,7 @@ const COLUMNS := 5
 
 var cargo := Cargo.new()
 var equipped := &""
+var credits := 0
 var _seconds := 1.5
 var _bay := 0
 var _latest := -1
@@ -79,6 +81,12 @@ func apply_server_pack(state: Dictionary, pickup := false) -> bool:
 		_ghost.queue_redraw()
 		queue_redraw()
 	return true
+
+
+func set_credits(balance: int) -> void:
+	credits = balance
+	$Case/Equipment.offset_top = -84
+	$Case/Equipment.queue_redraw()
 
 
 func show_equipment(item: StringName, seconds: float) -> void:
@@ -311,6 +319,11 @@ func _notification(what: int) -> void:
 func _draw_equipment() -> void:
 	var strip: Control = $Case/Equipment
 	strip.draw_rect(Rect2(Vector2.ZERO, strip.size), INK)
+	if strip.size.y > 52:
+		strip.draw_rect(Rect2(2, 53, 266, 26), Color("142331"))
+		strip.draw_texture_rect(CREDIT, Rect2(15, 55, 22, 22), false)
+		strip.draw_string(FONT, Vector2(53, 73), "Credits", HORIZONTAL_ALIGNMENT_LEFT, 110, 21, CYAN)
+		strip.draw_string(FONT, Vector2(140, 73), str(credits), HORIZONTAL_ALIGNMENT_RIGHT, 116, 22, GOLD)
 	strip.draw_rect(Rect2(2, 2, 266, 48), Color("607b91"))
 	strip.draw_rect(Rect2(3, 3, 264, 46), Color("192837"))
 	strip.draw_texture(ICONS[equipped], (Vector2(56, 52) - ICONS[equipped].get_size()) / 2)

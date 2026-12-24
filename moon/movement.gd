@@ -11,6 +11,8 @@ const SkillHUD := preload("res://moon/mining_hud.gd")
 const RockNavigation := preload("res://moon/rock_navigation.gd")
 const Refinery := preload("res://moon/refinery/refinery.gd")
 const Workbench := preload("res://moon/workbench.gd")
+const Shop := preload("res://moon/shop/shop.gd")
+const TradePanel := preload("res://moon/shop/trade_panel.gd")
 const RefinePanel := preload("res://moon/refinery/refine_panel.gd")
 const FabricationPanel := preload("res://moon/refinery/fabrication_panel.gd")
 const Pickaxe := preload("res://characters/pickaxe.gd")
@@ -68,6 +70,8 @@ var _swing_speed := 1.0
 @onready var _message: Label = $InspectionText
 @onready var _message_timer: Timer = $InspectionText/Timer
 @onready var _workbench: Workbench = $Workbench
+@onready var _shop: Shop = $TradingPost
+@onready var _trade: TradePanel = $TradePanel
 @onready var _refinery: Refinery = $Refinery
 @onready var _ground := TriangleMesh.new()
 @onready var _facing := _player.rotation.y
@@ -80,6 +84,7 @@ func _ready() -> void:
 	# Pick the visible surface of each rock instead of the ground behind it.
 	var faces: PackedVector3Array = $Surface.mesh.get_faces()
 	faces.append_array(_refinery.deck_faces())
+	faces.append_array(_shop.deck_faces())
 	_ground.create_from_faces(faces)
 	for child in get_children():
 		if child is Boulder:
@@ -93,6 +98,7 @@ func _ready() -> void:
 					_interactive_faces[first_face + i] = child
 			faces.append_array(rock_faces)
 	_refinery.add_barriers(_navigation)
+	_shop.add_barriers(_navigation)
 	_navigation.add_barrier(_workbench.bounds())
 	_workbench_first_face = faces.size() / 3
 	faces.append_array(_workbench.transform * _workbench.mesh.get_faces())
@@ -108,6 +114,8 @@ func _ready() -> void:
 	_panel.stopped.connect(_stop_batch)
 	_fabrication.craft_requested.connect(_craft)
 	_fabrication.dismissed.connect(_cancel_route)
+	_trade.requested.connect(_request_trade)
+	_trade.dismissed.connect(_cancel_route)
 	_pack.equip_requested.connect(_equip)
 	_pack.ore_options_requested.connect(_open_ore_options)
 	_pack.ore_drop_requested.connect(_drop_ore)
@@ -127,7 +135,7 @@ func _ready() -> void:
 	_animation.play(&"RESET", 0.0, 0.0)
 	_place_player(Vector2(_player.position.x, _player.position.z))
 	_rig.position = _player.position
-	_refinery.update_view(_player.position, _rig.camera.global_position)
+	_update_buildings()
 	# Standalone game sessions connect automatically. Isolated scene tests can
 	# still exercise the controls and animation without opening a real profile.
 	if get_tree().current_scene == self:
@@ -182,11 +190,22 @@ func _restore_position(state: Dictionary) -> void:
 	_player.rotation.y = state.yaw
 	_facing = _player.rotation.y
 	_rig.position = _player.position
+	_update_buildings()
+
+
+func _update_buildings() -> void:
 	_refinery.update_view(_player.position, _rig.camera.global_position)
+	_shop.update_view(_player.position, _rig.camera.global_position)
 
 
 func _on_message(data: Dictionary) -> void:
-	var pickup: bool = data.type in ["strike", "taken", "bar", "crafted"]
+	var pickup: bool = data.type in ["strike", "taken", "bar", "crafted"] or (data.type == "traded" and data.side == "buy")
+	if data.has("market"):
+		_trade.configure(data.market, _pack)
+	if data.has("credits"):
+		_pack.set_credits(int(data.credits))
+	if data.has("stock"):
+		_trade.update_stock(data.stock)
 	if data.has("pickaxes"):
 		_pickaxes = data.pickaxes
 		_fabrication.configure(_pickaxes, _pack)
@@ -228,6 +247,20 @@ func _on_message(data: Dictionary) -> void:
 		"correct":
 			_cancel_route()
 			_restore_position(data)
+		"traded":
+			_trade.finish()
+			var verb := "Bought" if data.side == "buy" else "Sold"
+			_show_message("%s %d × %s for %d credits." % [verb, data.amount, Cargo.ITEMS[data.item], data.total])
+		"trade_denied":
+			_trade.finish()
+			match data.reason:
+				"distance":
+					_cancel_route()
+					_show_message("Return to HOOT's counter.")
+				"full": _show_message("Make room in your Space Pack.")
+				"stock": _show_message("HOOT no longer has that many.")
+				"credits": _show_message("You need more credits.")
+				_: _show_message("That offer is no longer available.")
 		"crafted":
 			var before := _fabrication_hud.level
 			_fabrication_hud.award(data.fabrication)
@@ -258,7 +291,7 @@ func _on_message(data: Dictionary) -> void:
 		"bar":
 			_confirm_bar(data)
 		"refine_stopped":
-			if _desk and _desk != Workbench.ID:
+			if _desk and _desk not in [Workbench.ID, Shop.ID]:
 				_finish_batch()
 				match data.reason:
 					"ore": _show_message("You need two pieces of ore for another bar.")
@@ -391,6 +424,8 @@ func _walk_to(point: Vector2, goal: Vector2) -> void:
 
 
 func _desk_position(desk: int) -> Vector2:
+	if desk == Shop.ID:
+		return _shop.stand(_session.pilot_id if _session else 0)
 	return _workbench.stand() if desk == Workbench.ID else _refinery.desk_position(desk)
 
 
@@ -400,6 +435,12 @@ func _use_desk(point: Vector2, desk: int) -> void:
 		if not _route.is_empty():
 			_desk = desk
 	_marker.flash(point, ClickMarker.Kind.INTERACT)
+
+
+func _request_trade(side: String, item: String, amount: int) -> void:
+	if _session and _desk == Shop.ID and _route.is_empty():
+		_session.send_position()
+		_session.send({"type": "trade", "side": side, "item": item, "amount": amount})
 
 
 func _craft(product: String) -> void:
@@ -446,7 +487,7 @@ func _stop_batch() -> void:
 func _finish_batch() -> void:
 	if _animation.assigned_animation == &"console/Refine":
 		_animation.play(&"RESET", 0.14, 0.0)
-	if _desk and _desk != Workbench.ID:
+	if _desk and _desk not in [Workbench.ID, Shop.ID]:
 		_panel.show_recipes(_refining_hud.level)
 
 
@@ -595,6 +636,8 @@ func _open_ore_options(point: Vector2, slot: int) -> void:
 
 
 func _refresh_ore_count() -> void:
+	if _trade.visible:
+		_trade.refresh()
 	if _fabrication.visible:
 		_fabrication.refresh()
 	if _panel.visible:
@@ -750,6 +793,7 @@ func _pick(point: Vector2) -> Dictionary:
 	var origin := to_local(camera.project_ray_origin(point))
 	var ray := global_basis.inverse() * camera.project_ray_normal(point)
 	var hit := _refinery.pick(origin, ray, _click_mesh.intersect_ray(origin, ray))
+	hit = _shop.pick(origin, ray, hit)
 	if not hit.is_empty() and hit.face_index >= _workbench_first_face:
 		hit["desk"] = Workbench.ID
 	return hit
@@ -763,6 +807,9 @@ func _cancel_route() -> void:
 		_stop_batch()
 		_panel.close()
 		_fabrication.hide()
+		if _trade.visible:
+			_trade.hide()
+			_pack.show()
 		_refining_hud.finish()
 		_fabrication_hud.finish()
 	_route.clear()
@@ -805,7 +852,7 @@ func _process(delta: float) -> void:
 	var at_rock := _mining_target != null and _route.is_empty()
 	var at_desk := _desk != 0 and _route.is_empty()
 	if at_desk:
-		_facing = PI + MODEL_YAW
+		_facing = (_shop.facing(_player.position) if _desk == Shop.ID else PI) + MODEL_YAW
 	if at_rock:
 		var toward := _mining_target.position - _player.position
 		_facing = atan2(toward.x, toward.z) + MODEL_YAW
@@ -817,9 +864,16 @@ func _process(delta: float) -> void:
 	_update_walk(moving)
 	var yaw := rotate_toward(_player.rotation.y, _facing, TURN_RATE * delta)
 	_player.rotation.y = wrapf(yaw, -PI, PI)
-	if at_desk and not moving and not _panel.visible and not _fabrication.visible \
+	if at_desk and not moving and not _panel.visible and not _fabrication.visible and not _trade.visible \
 			and is_zero_approx(angle_difference(yaw, _facing)):
-		if _desk == Workbench.ID:
+		if _desk == Shop.ID:
+			if _trade.open():
+				_pack.hide()
+				_ore_menu.hide()
+			else:
+				_cancel_route()
+				_show_message("HOOT is offline.")
+		elif _desk == Workbench.ID:
 			_begin_skill(_fabrication_hud)
 			_fabrication.open(_mining_hud.level)
 		else:
@@ -840,7 +894,11 @@ func _process(delta: float) -> void:
 	_rig.position.x = _player.position.x
 	_rig.position.z = _player.position.z
 	_rig.position.y = lerpf(_rig.position.y, _player.position.y, 1.0 - exp(-12.0 * delta))
-	_refinery.update_view(_player.position, _rig.camera.global_position)
+	# Frame the trader and pilot above the menu without changing orbit or zoom.
+	var camera := _rig.camera
+	var offset := -camera.position.length() * 0.113 if _trade.visible else 0.0
+	camera.v_offset = move_toward(camera.v_offset, offset, camera.position.length() * delta * 0.75)
+	_update_buildings()
 
 
 func _follow_route(point: Vector2, remaining: float) -> Vector2:

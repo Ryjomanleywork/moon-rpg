@@ -18,6 +18,8 @@
 [ext_resource type="Script" path="res://moon/refinery/refine_panel.gd" id="16_refine"]
 [ext_resource type="Script" path="res://moon/refinery/fabrication_panel.gd" id="17_fabricate"]
 [ext_resource type="Script" path="res://moon/workbench.gd" id="18_bench"]
+[ext_resource type="Script" path="res://moon/shop/shop.gd" id="19_shop"]
+[ext_resource type="Script" path="res://moon/shop/trade_panel.gd" id="20_trade"]
 
 [sub_resource type="ShaderMaterial" id="Material_iron"]
 shader = ExtResource("14_iron")
@@ -181,6 +183,10 @@ script = ExtResource("15_refinery")
 position = Vector3(8.95, 0.14, -6.95)
 script = ExtResource("18_bench")
 
+[node name="TradingPost" type="Node3D" parent="."]
+position = Vector3(-7.25, 0, -14.35)
+script = ExtResource("19_shop")
+
 [node name="Colonist" parent="." instance=ExtResource("5_colonist")]
 position = Vector3(0.5, 0.013, -0.5)
 rotation_degrees = Vector3(0, 7, 0)
@@ -303,6 +309,21 @@ wait_time = 4.0
 one_shot = true
 
 [node name="SpacePack" parent="." instance=ExtResource("11_pack")]
+
+[node name="TradePanel" type="Control" parent="."]
+visible = false
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -399.0
+offset_top = -426.0
+offset_right = 399.0
+offset_bottom = -62.0
+mouse_force_pass_scroll_events = false
+texture_filter = 1
+script = ExtResource("20_trade")
 
 [node name="OreMenu" type="PanelContainer" parent="."]
 visible = false

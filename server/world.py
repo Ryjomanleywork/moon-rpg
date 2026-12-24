@@ -37,6 +37,16 @@ PICKAXES = {
     STARTER: dict(level=1, seconds=SWING),
     IMPACT: dict(level=3, seconds=1.25, cost={LUNAR_BAR: 4, IRON_BAR: 3}, xp=25),
 }
+COUNTER = (-7.25, -14.25)
+# Prices from the pilot's perspective. Equipment is never sold from the hand.
+MARKET = {
+    IMPACT: dict(buy=125, sell=100),
+    LUNAR: dict(buy=5, sell=3),
+    IRON: dict(buy=8, sell=5),
+    LUNAR_BAR: dict(buy=12, sell=8),
+    IRON_BAR: dict(buy=20, sell=14),
+}
+OPENING_STOCK = {IMPACT: 2, LUNAR: 12, IRON: 8, LUNAR_BAR: 6, IRON_BAR: 4}
 REFILL = 15
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS characters (
@@ -102,7 +112,7 @@ def slot(value):
 class Player:
     def __init__(self, row, writer):
         (self.id, self.x, self.z, self.yaw, self.bay, folded, self.primary,
-         self.mining_xp, self.refining_xp, self.fabrication_xp, self.equipped) = row
+         self.mining_xp, self.refining_xp, self.fabrication_xp, self.equipped, self.credits) = row
         self.folded = bool(folded)
         self.slots = [0] * SLOTS
         self.items = [None] * SLOTS
@@ -189,10 +199,10 @@ class Player:
     def stop_refining(self):
         self.product = self.desk = self.next_bar = None
 
-    def inputs(self, costs, product):
+    def inputs(self, costs, product=None):
         # Plan across both bays before spending anything. Use small stacks
         # first so a full pack can reuse a slot emptied by the recipe.
-        space = 0 in self.slots or (product not in PICKAXES and product in self.preferred)
+        space = product is None or 0 in self.slots or (product not in PICKAXES and product in self.preferred)
         inputs = []
         for kind, need in costs.items():
             stacks = sorted((self.slots[i], i) for i, item in enumerate(self.items) if item == kind)
@@ -258,7 +268,7 @@ class World:
     def __init__(self, path):
         self.db = sqlite3.connect(path)
         version = self.db.execute("PRAGMA user_version").fetchone()[0]
-        if version not in (0, 1, 2, 3, 4, 5, 6):
+        if version not in (0, 1, 2, 3, 4, 5, 6, 7):
             raise RuntimeError("Unrecognized world database version")
         if version:
             # Keep the previous session's state, including any uncheckpointed WAL pages.
@@ -315,6 +325,15 @@ class World:
                 PRAGMA user_version=6;
                 COMMIT;
             """)
+        if version < 7:
+            with self.db:
+                self.db.execute("BEGIN")
+                self.db.execute("ALTER TABLE characters ADD COLUMN credits INTEGER NOT NULL "
+                                "DEFAULT 0 CHECK(credits >= 0)")
+                self.db.execute("CREATE TABLE shop_stock (item TEXT PRIMARY KEY, "
+                                "amount INTEGER NOT NULL CHECK(amount >= 0))")
+                self.db.executemany("INSERT INTO shop_stock VALUES(?,?)", OPENING_STOCK.items())
+                self.db.execute("PRAGMA user_version=7")
         self.veins = {1: Vein(1, SPIRE, LUNAR, 1, 10), 2: Vein(2, METEOR, IRON, 2, 15)}
         with self.db:
             for v in self.veins.values():
@@ -339,7 +358,7 @@ class World:
             self.db.execute("INSERT OR IGNORE INTO characters(id,identity,x,z,yaw) VALUES(?,?,?,-0.5,?)",
                             (preferred, identity, 0.5 if start_left else 3.4, math.radians(7)))
             row = self.db.execute("SELECT id,x,z,yaw,bay,folded,preferred,mining_xp,refining_xp,"
-                                  "fabrication_xp,equipped FROM characters WHERE identity=?",
+                                  "fabrication_xp,equipped,credits FROM characters WHERE identity=?",
                                   (identity,)).fetchone()
         if row[0] in self.online:
             return None
@@ -366,6 +385,7 @@ class World:
                veins=[v.state() for v in self.veins.values()], piles=self.piles(),
                mining=skill_progress(p.mining_xp), refining=skill_progress(p.refining_xp),
                fabrication=skill_progress(p.fabrication_xp),
+               credits=p.credits, market=MARKET, stock=self.stock(),
                recipes=RECIPES, bar_seconds=BAR_SECONDS, pickaxes=PICKAXES, equipped=p.equipped)
         return p
 
@@ -376,9 +396,9 @@ class World:
 
     def checkpoint(self, p, inventory=False):
         self.db.execute("UPDATE characters SET x=?,z=?,yaw=?,bay=?,folded=?,preferred=?,"
-                        "mining_xp=?,refining_xp=?,fabrication_xp=?,equipped=? WHERE id=?",
+                        "mining_xp=?,refining_xp=?,fabrication_xp=?,equipped=?,credits=? WHERE id=?",
                         (p.x, p.z, p.yaw, p.bay, p.folded, p.primary, p.mining_xp, p.refining_xp,
-                         p.fabrication_xp, p.equipped, p.id))
+                         p.fabrication_xp, p.equipped, p.credits, p.id))
         p.dirty = False
         if inventory:
             self.db.execute("DELETE FROM inventory WHERE owner=?", (p.id,))
@@ -433,6 +453,8 @@ class World:
             p.send("crafted", product=product, **p.pack(), fabrication=skill_progress(p.fabrication_xp))
         elif kind == "equip":
             self.equip(p, msg.get("slot"), msg.get("item"))
+        elif kind == "trade":
+            self.trade(p, msg.get("side"), msg.get("item"), msg.get("amount"))
         elif kind == "refine":
             desk, product = msg.get("desk"), msg.get("product")
             p.stop_mining()
@@ -458,6 +480,53 @@ class World:
             self.take(p, msg.get("id"))
         else:
             p.send("invalid")
+
+    def stock(self):
+        return dict(self.db.execute("SELECT item,amount FROM shop_stock"))
+
+    def trade(self, p, side, item, amount):
+        # The world processes one request at a time. Recheck stock and pack
+        # here, since either may have changed since the pilot saw the quote.
+        # Both visitors can trade side by side along the front of HOOT's counter.
+        if abs(p.x - COUNTER[0]) > 1.2 or abs(p.z - COUNTER[1]) > 0.5:
+            return p.send("trade_denied", reason="distance")
+        if (side not in ("buy", "sell") or not isinstance(item, str) or item not in MARKET
+                or type(amount) is not int or amount <= 0):
+            return p.send("trade_denied", reason="offer")
+        total = MARKET[item][side] * amount
+        if side == "buy":
+            stock = self.stock()
+            if amount > stock[item]:
+                return p.send("trade_denied", reason="stock", stock=stock)
+            if total > p.credits:
+                return p.send("trade_denied", reason="credits")
+            stacks = amount if item in PICKAXES else 1
+            if (item in PICKAXES or item not in p.preferred) and p.slots.count(0) < stacks:
+                return p.send("trade_denied", reason="full")
+        else:
+            reason, inputs = p.inputs({item: amount})
+            if reason:
+                return p.send("trade_denied", reason="pack")
+
+        with self.db:
+            if side == "buy":
+                for _ in range(stacks):
+                    if not p.add(amount // stacks, item):
+                        raise RuntimeError("Planned purchase has no slot")
+                p.credits -= total
+            else:
+                for index, count in inputs:
+                    p.remove(index, count)
+                p.credits += total
+            self.db.execute("UPDATE shop_stock SET amount=amount+? WHERE item=?",
+                            (amount if side == "sell" else -amount, item))
+            self.checkpoint(p, True)
+        stock = self.stock()
+        p.send("traded", side=side, item=item, amount=amount, total=total, credits=p.credits,
+               stock=stock, **p.pack())
+        for other in self.online.values():
+            if other is not p:
+                other.send("stock", stock=stock)
 
     def equip(self, p, src, item):
         # Match both slot and identity. A repeated click cannot swap back.

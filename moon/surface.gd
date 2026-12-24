@@ -140,7 +140,9 @@ func _elevation(p: Vector2) -> float:
 		var t := inverse_lerp(inner, RINGS[i], d)
 		var profile := lerpf(PROFILE[i], PROFILE[i + 1], t)
 		h = h * lerpf(0.32, 1.0, d) + profile * basin.z
-	return h
+	# Level the trading post and the apron west of the refinery.
+	var shop_pad := (p - Vector2(-7.25, -14.35)).abs() - Vector2(4.55, 5.0)
+	return h * smoothstep(0.0, 1.25, maxf(shop_pad.x, shop_pad.y))
 
 
 func _dust_color(p: Vector2, h: float) -> Color:

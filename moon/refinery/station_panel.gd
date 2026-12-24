@@ -1,5 +1,5 @@
 extends Control
-## Common frame and mouse controls for the two refinery stations.
+## Common frame and mouse controls for workstations and the trading post.
 
 signal dismissed
 
@@ -57,5 +57,6 @@ func _draw_frame() -> void:
 	if not _close.visible:
 		return
 	var color := GOLD if _close.is_hovered() else MUTED
-	draw_line(Vector2(328, 23), Vector2(340, 35), color, 3)
-	draw_line(Vector2(328, 35), Vector2(340, 23), color, 3)
+	var center := _close.get_rect().get_center()
+	draw_line(center - Vector2(6, 6), center + Vector2(6, 6), color, 3)
+	draw_line(center - Vector2(6, -6), center + Vector2(6, -6), color, 3)
