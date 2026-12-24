@@ -27,14 +27,13 @@ const TURN_RATE := deg_to_rad(900.0)
 const MODEL_YAW := deg_to_rad(26.0)
 const BOOT_INSET := 0.018  # Rest the soles just below the terrain at the pivot.
 const EDGE_MARGIN := 0.5  # Keep the colonist's boots inside the terrain.
-const LIMIT := preload("res://moon/surface.gd").HALF_SIZE - EDGE_MARGIN
-const NORTH := preload("res://moon/surface.gd").NORTH + EDGE_MARGIN
 # Right-hand pick tip relative to the boots at the Mine action's contact frame.
 const STRIKE_HEIGHT := 1.20
 const STRIKE_RIGHT := 0.22
 const STRIKE_REACH := 1.0
 const STRIKE_TIME := 53.0 / 60.0
 
+var _play_area := preload("res://moon/surface.gd").BOUNDS.grow(-EDGE_MARGIN)
 var _session: MoonClient
 var _veins: Dictionary[int, Boulder] = {}
 var _iron_chips := StandardMaterial3D.new()
@@ -115,6 +114,8 @@ func _ready() -> void:
 	_fabrication.craft_requested.connect(_craft)
 	_fabrication.dismissed.connect(_cancel_route)
 	_trade.requested.connect(_request_trade)
+	_trade.message.connect(_show_message)
+	_trade.examined.connect(_describe_item)
 	_trade.dismissed.connect(_cancel_route)
 	_pack.equip_requested.connect(_equip)
 	_pack.ore_options_requested.connect(_open_ore_options)
@@ -181,7 +182,7 @@ func _connection_notice(reason: String) -> void:
 
 
 func _on_moon(point: Vector2) -> Vector2:
-	return point.clamp(Vector2(-LIMIT, NORTH), Vector2(LIMIT, LIMIT))
+	return point.clamp(_play_area.position, _play_area.end)
 
 
 func _restore_position(state: Dictionary) -> void:
@@ -437,10 +438,13 @@ func _use_desk(point: Vector2, desk: int) -> void:
 	_marker.flash(point, ClickMarker.Kind.INTERACT)
 
 
-func _request_trade(side: String, item: String, amount: int) -> void:
+func _request_trade(side: String, item: String, amount: int, slot: int) -> void:
 	if _session and _desk == Shop.ID and _route.is_empty():
 		_session.send_position()
-		_session.send({"type": "trade", "side": side, "item": item, "amount": amount})
+		var order := {"type": "trade", "side": side, "item": item, "amount": amount}
+		if side == "sell":
+			order.slot = slot
+		_session.send(order)
 
 
 func _craft(product: String) -> void:
@@ -656,10 +660,12 @@ func _refresh_ore_count() -> void:
 
 func _examine_ore() -> void:
 	_ore_menu.hide()
-	var amount := _pack.cargo.count_at(_ore_slot)
-	match _pack.cargo.item_at(_ore_slot):
+	_describe_item(_pack.cargo.item_at(_ore_slot), _pack.cargo.count_at(_ore_slot))
+
+
+func _describe_item(item: StringName, amount: int) -> void:
+	match item:
 		Cargo.LUNAR_PICK, Cargo.IMPACT_PICK:
-			var item := _pack.cargo.item_at(_ore_slot)
 			var stats: Dictionary = _pickaxes[Cargo.ITEMS.find_key(item)]
 			_show_message("%s. Mining level %d. %s seconds per swing." % [item, stats.level, String.num(stats.seconds, 2)])
 		Cargo.LUNAR_BAR: _show_message("Lunar bar × %d. A pale ingot stamped with a crescent." % amount)
@@ -808,8 +814,7 @@ func _cancel_route() -> void:
 		_panel.close()
 		_fabrication.hide()
 		if _trade.visible:
-			_trade.hide()
-			_pack.show()
+			_trade.close()
 		_refining_hud.finish()
 		_fabrication_hud.finish()
 	_route.clear()
@@ -868,8 +873,8 @@ func _process(delta: float) -> void:
 			and is_zero_approx(angle_difference(yaw, _facing)):
 		if _desk == Shop.ID:
 			if _trade.open():
-				_pack.hide()
 				_ore_menu.hide()
+				_menu.hide()
 			else:
 				_cancel_route()
 				_show_message("HOOT is offline.")
@@ -894,10 +899,6 @@ func _process(delta: float) -> void:
 	_rig.position.x = _player.position.x
 	_rig.position.z = _player.position.z
 	_rig.position.y = lerpf(_rig.position.y, _player.position.y, 1.0 - exp(-12.0 * delta))
-	# Frame the trader and pilot above the menu without changing orbit or zoom.
-	var camera := _rig.camera
-	var offset := -camera.position.length() * 0.113 if _trade.visible else 0.0
-	camera.v_offset = move_toward(camera.v_offset, offset, camera.position.length() * delta * 0.75)
 	_update_buildings()
 
 
@@ -926,7 +927,7 @@ func _update_walk(moving: bool) -> void:
 
 
 func _place_player(point: Vector2) -> void:
-	# Sample the actual triangles, including the sloping sides of both craters.
+	# Sample the actual triangles, including the sloping crater rims.
 	var hit := _ground.intersect_ray(Vector3(point.x, 5.0, point.y), Vector3.DOWN)
 	if not hit.is_empty():
 		_player.position = hit.position - Vector3.UP * BOOT_INSET

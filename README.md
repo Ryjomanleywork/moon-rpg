@@ -4,11 +4,23 @@ A low-poly space RPG prototype in Godot 4.7.2.
 
 ![The first colonist in the lunar test scene](docs/colonist-on-moon.png)
 
-## Step 1.7 · HOOT & PYLE'S
+## Step 1.7.1 · Lunar trails and trade
 
-Find the teal shop west of the refinery. Click its sign or the lit entrance to walk inside. Left-click **HOOT** behind the counter, or right-click him and choose **Trade**.
+![The four destinations from above](docs/lunar-trails.png)
 
-Choose an item on the left to buy it from HOOT or on the right to sell it from your Space Pack. Both bays count. Use **−**, **+** or **Max** to adjust the quantity. Check the total on **Buy** or **Sell** before clicking it. Press **Esc**, close the screen or walk away to finish.
+The moon now spans **80 × 72** world units. At the crossroads, follow the western trail to **HOOT & PYLE'S**, the northern trail to the refinery, the eastern trail to the workbench or the southern trail to the two ore deposits. You can also cut across open ground. Existing pilots keep their saved coordinates.
+
+### HOOT & PYLE'S
+
+Click the sign or lit entrance of the teal shop to walk inside. Left-click **HOOT** behind the counter, or right-click him and choose **Trade**.
+
+![HOOT's shared stock and the pilot's Space Pack](docs/hoot.png)
+
+The shop opens in **Value** mode. Click an item in the shop to see what it costs or in either Space Pack bay to see what HOOT pays.
+
+Select **1**, **5**, **10** or **50**, then click stock to buy or cargo to sell. Hover over an item to preview the quantity and total. Each click trades up to the selected amount, limited by available stock or cargo. Sales start in the clicked slot and can draw matching items from both bays. A purchase requires enough credits and space for the displayed quantity.
+
+Right-click or Control-click an item for a one-time trade, a price check or **Examine**. Press **Esc**, close the shop or walk away to finish. A previously folded Space Pack folds again.
 
 | Item | Buy from HOOT | Sell to HOOT | Opening stock |
 | --- | ---: | ---: | ---: |
@@ -196,7 +208,7 @@ The camera follows and orbits the colonist. Hold either rotation key to sweep ar
 
 ![The original lunar plain with two shallow craters and three boulders](docs/moon.png)
 
-The original 32 × 32 plain now extends nine more units north for the refinery. The terrain and rocks use fixed seeds so the layout stays the same each time you open the scene.
+The original plain measured 32 × 32 units. The terrain and rocks use fixed seeds so the layout stays the same each time you open the scene.
 
 To inspect the lighting or framing, open [moon/moon.tscn](moon/moon.tscn) and select **Sun** or **CameraRig → InspectionCamera**.
 

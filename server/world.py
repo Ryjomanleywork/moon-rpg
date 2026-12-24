@@ -16,13 +16,13 @@ PORT = 43861
 SLOTS = 40
 BAY_SIZE = 20
 SPIRE = (4.8, -3.95)
-METEOR = (-1.5, -3.35)
+METEOR = (-6.5, -3.35)
 LUNAR = "lunar_ore"
 IRON = "meteoric_iron"
 LUNAR_BAR = "lunar_bar"
 IRON_BAR = "meteoric_iron_bar"
 # Left and right conveyors, plus the open charging port between them.
-DESKS = {1: (3.12, -15.13), 2: (7.08, -15.13), 3: (5.10, -15.13)}
+DESKS = {1: (3.12, -30.13), 2: (7.08, -30.13), 3: (5.10, -30.13)}
 BAR_SECONDS = 2.0
 RECIPES = {
     LUNAR_BAR: dict(ore=LUNAR, cost=2, level=1, xp=15),
@@ -30,14 +30,14 @@ RECIPES = {
 }
 FIRST_HIT = 53 / 60
 SWING = 1.5
-BENCH = (8.95, -5.72)
+BENCH = (24.0, -9.72)
 STARTER = "lunar_pickaxe"
 IMPACT = "impact_pickaxe"
 PICKAXES = {
     STARTER: dict(level=1, seconds=SWING),
     IMPACT: dict(level=3, seconds=1.25, cost={LUNAR_BAR: 4, IRON_BAR: 3}, xp=25),
 }
-COUNTER = (-7.25, -14.25)
+COUNTER = (-23.25, -14.25)
 # Prices from the pilot's perspective. Equipment is never sold from the hand.
 MARKET = {
     IMPACT: dict(buy=125, sell=100),
@@ -96,13 +96,13 @@ def skill_progress(xp):
         level, start = level + 1, target
 
 
-def coordinate(value, minimum=-15.5):
-    return type(value) in (float, int) and minimum <= value <= 15.5
+def coordinate(value, minimum, maximum):
+    return type(value) in (float, int) and minimum <= value <= maximum
 
 
 def on_moon(x, z):
-    # The north edge extends beyond the refinery. Leave half a unit at each edge.
-    return coordinate(x) and coordinate(z, -24.5)
+    # Match surface.gd with half a unit of clearance around the rim.
+    return coordinate(x, -39.5, 39.5) and coordinate(z, -47.5, 23.5)
 
 
 def slot(value):
@@ -199,13 +199,16 @@ class Player:
     def stop_refining(self):
         self.product = self.desk = self.next_bar = None
 
-    def inputs(self, costs, product=None):
+    def inputs(self, costs, product=None, selected=None):
         # Plan across both bays before spending anything. Use small stacks
         # first so a full pack can reuse a slot emptied by the recipe.
         space = product is None or 0 in self.slots or (product not in PICKAXES and product in self.preferred)
         inputs = []
         for kind, need in costs.items():
             stacks = sorted((self.slots[i], i) for i, item in enumerate(self.items) if item == kind)
+            if selected is not None:
+                # A shop sale starts with the clicked stack or individual tool.
+                stacks.sort(key=lambda stack: stack[1] != selected)
             for amount, index in stacks:
                 take = min(need, amount)
                 space = space or take == amount
@@ -246,7 +249,7 @@ class Player:
 
     def move(self, msg, now):
         x, z, yaw = msg.get("x"), msg.get("z"), msg.get("yaw")
-        if not on_moon(x, z) or not coordinate(yaw):
+        if not on_moon(x, z) or not coordinate(yaw, -15.5, 15.5):
             return False
         # Bound client-predicted movement, with a small allowance for uneven frames.
         self.allowance = min(1.2, self.allowance + (now - self.last_move) * 3.05)
@@ -454,7 +457,7 @@ class World:
         elif kind == "equip":
             self.equip(p, msg.get("slot"), msg.get("item"))
         elif kind == "trade":
-            self.trade(p, msg.get("side"), msg.get("item"), msg.get("amount"))
+            self.trade(p, msg.get("side"), msg.get("item"), msg.get("amount"), msg.get("slot"))
         elif kind == "refine":
             desk, product = msg.get("desk"), msg.get("product")
             p.stop_mining()
@@ -484,7 +487,7 @@ class World:
     def stock(self):
         return dict(self.db.execute("SELECT item,amount FROM shop_stock"))
 
-    def trade(self, p, side, item, amount):
+    def trade(self, p, side, item, amount, selected=None):
         # The world processes one request at a time. Recheck stock and pack
         # here, since either may have changed since the pilot saw the quote.
         # Both visitors can trade side by side along the front of HOOT's counter.
@@ -504,7 +507,9 @@ class World:
             if (item in PICKAXES or item not in p.preferred) and p.slots.count(0) < stacks:
                 return p.send("trade_denied", reason="full")
         else:
-            reason, inputs = p.inputs({item: amount})
+            if selected is not None and (not slot(selected) or p.items[selected] != item):
+                return p.send("trade_denied", reason="pack")
+            reason, inputs = p.inputs({item: amount}, selected=selected)
             if reason:
                 return p.send("trade_denied", reason="pack")
 

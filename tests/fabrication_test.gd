@@ -40,7 +40,7 @@ func _run() -> void:
 	var state := {"slots": slots, "items": items, "primary": 3}
 	var welcome := state.duplicate(true)
 	welcome.merge({
-		"type": "welcome", "x": 5.1, "z": -7.35, "yaw": 0.0, "bay": 0, "folded": true,
+		"type": "welcome", "x": 20.1, "z": -11.35, "yaw": 0.0, "bay": 0, "folded": true,
 		"mining": {"xp": 149, "level": 2, "start": 50, "target": 150},
 		"refining": {"xp": 340, "level": 4, "start": 320, "target": 580},
 		"fabrication": {"xp": 0, "level": 1, "start": 0, "target": 50},
@@ -59,7 +59,7 @@ func _run() -> void:
 	_check(not hud.visible and hud._gain == 0, "Joining never shows a Fabrication reward.")
 	moon._refining_hud.begin()
 	moon._refining_hud.finish()
-	var bench := root.get_camera_3d().unproject_position(Vector3(8.95, 1.26, -6.95))
+	var bench := root.get_camera_3d().unproject_position(moon._workbench.position + Vector3.UP * 1.12)
 	_check(moon._refinery._roof.visible and not moon._refinery._inside, "Craft outdoors with the refinery closed.")
 	_click(bench)
 	_check(moon._desk == Moon.Workbench.ID and not panel.visible, "Walk first.")
@@ -68,7 +68,7 @@ func _run() -> void:
 	_check(panel.visible and panel._craft.disabled, "Refining level cannot unlock pickaxes.")
 	_check(hud.visible and hud.skill == "Fabrication" and not moon._refining_hud.visible,
 			"Show Fabrication in place of a lingering Refining tracker.")
-	_check(Vector2(moon._player.position.x, moon._player.position.z).distance_to(Vector2(8.95, -5.72)) < 0.01, "Reach the workbench.")
+	_check(Vector2(moon._player.position.x, moon._player.position.z).distance_to(Vector2(24, -9.72)) < 0.01, "Reach the workbench.")
 	moon._mining_hud.restore({"xp": 150, "level": 3, "start": 150, "target": 320})
 	panel.open(moon._mining_hud.level)
 	_check(not panel._craft.disabled, "Count bars in both bays.")

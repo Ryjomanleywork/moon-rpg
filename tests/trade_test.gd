@@ -45,6 +45,8 @@ func _run() -> void:
 	slots[35] = 4
 	items[35] = "lunar_ore"
 	pack.show_equipment(Cargo.IMPACT_PICK, 1.25)
+	pack._toggle()  # Trading temporarily unfolds a closed pack.
+	_moon._pickaxes = {"impact_pickaxe": {"level": 3, "seconds": 1.25}}
 	var stock := {"impact_pickaxe": 2, "lunar_ore": 12}
 	_moon._on_message({"type": "pack", "credits": 0, "market": {
 			"impact_pickaxe": {"buy": 125, "sell": 100}, "lunar_ore": {"buy": 5, "sell": 3}},
@@ -53,9 +55,9 @@ func _run() -> void:
 	_check(shop._roof.get_node("Sign").text == "HOOT & PYLE'S", "Trading post has its own sign.")
 	_check(shop._tag.text == "HOOT" and shop.has_node("HOOT"), "HOOT runs the trading post.")
 	_check(shop.stand(1).distance_to(shop.stand(2)) > 1.0, "Two pilots can stand side by side.")
-	_check(shop.stand().distance_to(Vector2(-7.25, -14.25)) < 0.01, "Counter agrees with server.")
+	_check(shop.stand().distance_to(Vector2(-23.25, -14.25)) < 0.01, "Counter agrees with server.")
 	for height: float in [0.1, 1.0, 3.15]:
-		_moon._restore_position({"x": -3.1, "z": -4.9, "yaw": 0.0})
+		_moon._restore_position({"x": -19.1, "z": -4.9, "yaw": 0.0})
 		_check(shop._roof.visible, "Shop exterior is solid.")
 		_click(camera.unproject_position(shop.position + Vector3(0, height, 4.24)))
 		_walk()
@@ -77,21 +79,28 @@ func _run() -> void:
 	_click(option.get_global_rect().get_center())
 	_check(not trade.visible and _moon._desk == Moon.Shop.ID, "Walk to the counter before opening trade.")
 	_walk()
-	_check(trade.visible and not pack.visible and not session.sent, "No sale on open.")
-	_check(trade._side == "sell" and trade._item == "impact_pickaxe" and trade._limit() == 1,
-			"Only the spare from Bay B is for sale.")
+	_check(trade.visible and pack.visible and pack._case.visible and not session.sent, "Open both without trading.")
+	_check(trade._amount == 0, "Check prices by default.")
 	_press("buy_impact_pickaxe")
-	_check(trade._action.disabled, "Buying requires credits.")
-	_press("sell_lunar_ore")
-	_press("Max")
-	_check(trade._amount == 4, "Offer a stack.")
-	_press("Minus")
-	_check(trade._amount == 3, "Adjust quantity.")
-	_press("sell_impact_pickaxe")
-	_press("Confirm")
-	_check(session.sent.back() == {"type": "trade", "side": "sell", "item": "impact_pickaxe", "amount": 1},
-			"Only submit the item, side and count.")
-	_press("Confirm")
+	_check(_moon._message.text.contains("125 credits") and session.sent.is_empty(), "Quote HOOT's unit price.")
+	_click(_slot(2))
+	_check(_moon._message.text.contains("starter") and session.sent.is_empty(), "Keep the starter.")
+	_click(pack._tabs[1].get_global_rect().get_center())
+	_click(_slot(28))
+	_check(_moon._message.text.contains("100 credits") and session.sent.is_empty(), "Quote a spare in Bay B.")
+	_click(_slot(28), MOUSE_BUTTON_RIGHT)
+	await process_frame
+	var menu := trade._menu
+	_check(menu.visible and not _moon._ore_menu.visible and not pack._ghost.visible, "Sell instead of dropping.")
+	_check(menu.get_node("Rows/Trade1").text == "Sell 1 Impact Alloy pickaxe", "Name the tool.")
+	_click(menu.get_node("Rows/Examine").get_global_rect().get_center())
+	_check(_moon._message.text.contains("1.25 seconds") and not menu.visible, "Examine without selling.")
+	_click(_slot(28), MOUSE_BUTTON_RIGHT)
+	await process_frame
+	_click(menu.get_node("Rows/Trade1").get_global_rect().get_center())
+	_check(session.sent.back() == {"type": "trade", "side": "sell", "item": "impact_pickaxe", "amount": 1, "slot": 28},
+			"Sell the copy that was clicked.")
+	_click(_slot(28))
 	_check(session.sent.size() == 1 and trade._pending and pack.credits == 0, "Wait for the server.")
 	slots[28] = 0
 	items[28] = null
@@ -100,23 +109,35 @@ func _run() -> void:
 			"total": 100, "credits": 100, "stock": stock, "slots": slots, "items": items, "primary": 35})
 	_check(pack.credits == 100 and pack.equipped == Cargo.IMPACT_PICK and pack.ore_count(Cargo.LUNAR_PICK) == 1,
 			"Wallet updated, equipped and starter retained.")
-	_check(not trade._pending and trade._action.disabled, "No spare left to sell.")
+	_check(not trade._pending and trade._amount == 0, "Right-click leaves Value selected.")
+	_press("Quantity50")
+	_click(_slot(35))
+	_check(session.sent.back().amount == 4 and session.sent.back().side == "sell", "Limit sale to cargo.")
+	_moon._on_message({"type": "trade_denied", "reason": "pack"})
+	_press("Quantity5")
 	_press("buy_lunar_ore")
-	_press("Plus")
-	_check(trade._amount == 2, "Choose two pieces.")
-	_moon._on_message({"type": "stock", "stock": {"lunar_ore": 1, "impact_pickaxe": 3}})
-	_check(trade._action.disabled and trade._amount == 2, "Shared stock changes do not silently resize an order.")
-	_press("Minus")
-	_press("Confirm")
-	_check(session.sent.back().side == "buy" and session.sent.back().amount == 1, "Buy one.")
+	_check(session.sent.back().amount == 5 and session.sent.back().side == "buy", "One-click purchase.")
 	_moon._on_message({"type": "trade_denied", "reason": "stock", "stock": {"lunar_ore": 0, "impact_pickaxe": 3}})
-	_check(not trade._pending and trade._action.disabled and pack.credits == 100, "No cost on rejection.")
+	var orders := session.sent.size()
+	_press("buy_lunar_ore")
+	_check(not trade._pending and session.sent.size() == orders and pack.credits == 100, "No order on sold-out stock.")
+	_moon._on_message({"type": "stock", "stock": {"lunar_ore": 12, "impact_pickaxe": 3}})
+	_click(trade.get_node("buy_lunar_ore").get_global_rect().get_center(), MOUSE_BUTTON_RIGHT)
+	await process_frame
+	_check(menu.visible and menu.get_node("Rows/Trade10").text == "Buy 10 Lunar ore", "Stock menu offers Buy.")
+	_click(menu.get_node("Rows/Trade10").get_global_rect().get_center())
+	_check(session.sent.back().amount == 10 and trade._amount == 5, "Buy 10 once without changing mode.")
+	_moon._on_message({"type": "trade_denied", "reason": "credits"})
+	_press("Value")
+	_press("buy_lunar_ore")
+	_check(_moon._message.text.contains("5 credits") and not trade._pending, "Return to Value.")
+	_press("Quantity1")
 	_press("Close")
 	_walk()
-	_check(not trade.visible and pack.visible and not _moon._desk, "Close restores the pack.")
+	_check(not trade.visible and pack._quick.visible and not _moon._desk, "Close restores folded view.")
 	_click(camera.unproject_position(npc))
 	_walk()
-	_check(trade.visible, "Left-click opens the same screen at the counter.")
+	_check(trade.visible and trade._amount == 0, "Left-click reopens in Value mode.")
 	var event := InputEventKey.new()
 	event.keycode = KEY_ESCAPE
 	event.pressed = true
@@ -136,6 +157,10 @@ func _walk() -> void:
 			break
 	for i in 40:
 		_moon._process(1.0 / 60)
+
+
+func _slot(index: int) -> Vector2:
+	return _moon._pack.global_position + _moon._pack._slot_rect(index).get_center()
 
 
 func _press(key: String) -> void:

@@ -123,6 +123,25 @@ class WorldTests(unittest.TestCase):
             self.assertEqual(p.writer.messages[-1]["reason"], "offer")
         self.assertEqual((p.credits, p.slots[0], self.world.stock()), (0, 2, OPENING_STOCK))
 
+    def test_sale_starts_with_clicked_slot_and_rejects_stale_selections(self):
+        p = self.a
+        p.x, p.z = COUNTER
+        p.add(1, IMPACT)
+        p.add(1, IMPACT)
+        p.add(8, IRON)
+        p.transfer(2, 21, True)
+        for index in (False, -1, 40, 21):
+            self.act(p, "trade", side="sell", item=IMPACT, amount=1, slot=index)
+            self.assertEqual(p.writer.messages[-1]["type"], "trade_denied")
+        self.act(p, "trade", side="sell", item=IMPACT, amount=1, slot=1)
+        self.act(p, "trade", side="sell", item=IMPACT, amount=1, slot=1)
+        self.assertEqual((p.credits, p.items[0], p.items[1]), (100, IMPACT, None))
+        self.act(p, "trade", side="sell", item=IRON, amount=5, slot=2)
+        self.assertEqual((p.slots[2], p.slots[21]), (2, 1))
+        self.act(p, "trade", side="sell", item=IRON, amount=3, slot=21)
+        self.restart()
+        self.assertEqual((self.a.credits, self.a.items[0], sum(self.a.slots)), (140, IMPACT, 1))
+
     def test_trader_shared_last_stock_and_full_pack(self):
         for p in (self.a, self.b):
             p.x, p.z = COUNTER
@@ -568,7 +587,7 @@ class WorldTests(unittest.TestCase):
         self.a.x, self.a.z = DESKS[1]
         self.act(self.a, "refine", desk=3, product=LUNAR_BAR)
         self.assertEqual(self.a.writer.messages[-1]["reason"], "distance")
-        self.a.x, self.a.z = 5.10, -15.13
+        self.a.x, self.a.z = DESKS[3]
         self.act(self.a, "refine", desk=3, product=LUNAR_BAR)
         self.advance(BAR_SECONDS)
         self.assertEqual((self.a.refining_xp, self.a.items[self.a.primary]), (15, LUNAR_BAR))
@@ -590,23 +609,34 @@ class WorldTests(unittest.TestCase):
         self.assertEqual(self.b.slots[self.b.preferred[LUNAR_BAR]], 3)
 
     def test_refinery_aisle_and_north_boundary(self):
-        self.a.x, self.a.z = 8.9, -15.4
+        self.a.x, self.a.z = 8.9, -30.4
         self.advance(1.0)
-        self.act(self.a, "move", x=8.9, z=-16.3, yaw=0)
-        self.assertEqual(self.a.z, -16.3)
+        self.act(self.a, "move", x=8.9, z=-31.3, yaw=0)
+        self.assertEqual(self.a.z, -31.3)
         self.a.add(2)
-        self.act(self.a, "drop", slot=0, all=True, x=9.6, z=-16.3)
+        self.act(self.a, "drop", slot=0, all=True, x=9.6, z=-31.3)
         self.restart()
-        self.assertEqual(self.a.z, -16.3)
+        self.assertEqual(self.a.z, -31.3)
         pile, = self.world.piles()
         self.act(self.a, "take", id=pile["id"])
         self.assertEqual(self.a.slots[0], 2)
-        self.a.z = -24.4
+        self.a.z = -47.4
         self.advance(1.0)
-        self.act(self.a, "move", x=8.9, z=-24.6, yaw=0)
-        self.assertEqual(self.a.z, -24.4)
-        self.act(self.a, "drop", slot=0, all=True, x=8.9, z=-24.6)
+        self.act(self.a, "move", x=8.9, z=-47.6, yaw=0)
+        self.assertEqual(self.a.z, -47.4)
+        self.act(self.a, "drop", slot=0, all=True, x=8.9, z=-47.6)
         self.assertEqual(self.world.piles(), [])
+
+    def test_outer_trails_and_map_bounds(self):
+        for x, z, dx, dz in [(-39.5, -14, -1, 0), (39.5, -14, 1, 0), (2, 23.5, 0, 1), (2, -47.5, 0, -1)]:
+            self.a.x, self.a.z = x - dx, z - dz
+            self.advance(1)
+            self.act(self.a, "move", x=x, z=z, yaw=0)
+            self.assertEqual((self.a.x, self.a.z), (x, z))
+            self.advance(1)
+            self.act(self.a, "move", x=x + dx * 0.05, z=z + dz * 0.05, yaw=0)
+            self.assertEqual(self.a.writer.messages[-1]["type"], "correct")
+            self.assertEqual((self.a.x, self.a.z), (x, z))
 
     def test_checkpoint_and_disconnect(self):
         self.advance(1)

@@ -1,11 +1,22 @@
 @tool
 extends MeshInstance3D
 
-# Extra ground to the north for the refinery and the path behind it.
-const HALF_SIZE := 16
-const NORTH := -25
-# Center (x, z) and rim radius.
-const BASINS: Array[Vector3] = [Vector3(-4.25, -6.1, 3.15), Vector3(3.28, 1.7, 1.73)]
+const BOUNDS := Rect2(-40, -48, 80, 72)
+# Center (x, z) and rim radius. Keep the large impacts clear of the footpaths.
+const BASINS: Array[Vector3] = [
+	Vector3(-11.7, -4.9, 3.35), Vector3(3.28, 1.7, 1.73),
+	Vector3(-12, -25.5, 5.3), Vector3(-31, -32, 3.85), Vector3(24, -29, 5.8),
+	Vector3(17.5, -3, 2.45), Vector3(-28, 5, 4.35), Vector3(5.3, 13.4, 4.1),
+	Vector3(30.7, 11.5, 3.4), Vector3(-11.5, 12.3, 2.55), Vector3(1, -41.5, 1.6),
+]
+# Compressed dust marks the main routes. All of the surrounding ground is walkable.
+const JUNCTION := Vector2(1, -13)
+const TRAILS := [
+	[Vector2(0.5, -1), Vector2(-0.4, -7), JUNCTION, Vector2(4, -19), Vector2(5.1, -24.8)],
+	[Vector2(-23.25, -10), Vector2(-22, -8), Vector2(-18.5, -8.5), Vector2(-12, -12),
+		Vector2(-6, -13.5), JUNCTION, Vector2(10, -13.6), Vector2(16, -11), Vector2(24, -9.6)],
+	[Vector2(-5, -2.8), Vector2(0.3, -2), Vector2(3.5, -3.1)],
+]
 const RINGS: Array[float] = [0.27, 0.53, 0.74, 0.92, 1.04, 1.16, 1.38]
 const PROFILE: Array[float] = [-0.145, -0.139, -0.112, 0.009, 0.102, 0.103, 0.061, 0.0]
 
@@ -22,16 +33,6 @@ func _ready() -> void:
 	var points := _sample_ground(rng)
 	for basin in BASINS:
 		_add_rings(points, basin, rng)
-	# Extend the existing mesh without changing the random samples at the craters.
-	for z in range(NORTH, -HALF_SIZE):
-		for x in range(-HALF_SIZE, HALF_SIZE + 1):
-			var p := Vector2(x, z)
-			if absi(x) != HALF_SIZE:
-				p.x += rng.randf_range(-0.36, 0.36)
-			if z != NORTH:
-				p.y += rng.randf_range(-0.36, 0.36)
-			points.append(p)
-
 	var faces := Geometry2D.triangulate_delaunay(points)
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -88,12 +89,12 @@ func _add_flecks(surface: SurfaceTool, rng: RandomNumberGenerator,
 
 func _sample_ground(rng: RandomNumberGenerator) -> PackedVector2Array:
 	var points := PackedVector2Array()
-	for z in range(-HALF_SIZE, HALF_SIZE + 1):
-		for x in range(-HALF_SIZE, HALF_SIZE + 1):
+	for z in range(int(BOUNDS.position.y), int(BOUNDS.end.y) + 1):
+		for x in range(int(BOUNDS.position.x), int(BOUNDS.end.x) + 1):
 			var p := Vector2(x, z)
-			if absi(x) != HALF_SIZE:
+			if x != BOUNDS.position.x and x != BOUNDS.end.x:
 				p.x += rng.randf_range(-0.36, 0.36)
-			if absi(z) != HALF_SIZE:
+			if z != BOUNDS.position.y and z != BOUNDS.end.y:
 				p.y += rng.randf_range(-0.36, 0.36)
 			if BASINS.all(func(basin): return _distance(p, basin) > 1.42):
 				points.append(p)
@@ -124,13 +125,10 @@ func _add_rings(points: PackedVector2Array, basin: Vector3, rng: RandomNumberGen
 func _elevation(p: Vector2) -> float:
 	var h := 0.067 * sin(1.24 * p.x + 0.38 * p.y) + 0.047 * cos(1.1 * p.y - p.x)
 	h += 0.09 * sin(0.38 * p.x + 0.72 * p.y)
-	# Low ridges around the edge. Grade a level shelf beneath the foundry.
-	var ridge := smoothstep(20.7, 24.5, -p.y)
-	h += ridge * (-0.38 + 0.57 * sin(0.76 * p.x + p.y) + 0.21 * cos(1.5 * p.x - p.y))
-	h += smoothstep(10.0, 15.5, absf(p.x)) * (0.68 + 0.60 * sin(1.7 * p.y + p.x))
-	h -= 1.3 * smoothstep(23.0, 25.0, -p.y)
-	var pad := (p - Vector2(5.1, -15.55)).abs() - Vector2(7.55, 6.3)
-	h *= smoothstep(0.0, 2.2, maxf(pad.x, pad.y))
+	# The outer ridges fall away to the stars beyond the last shelf.
+	var edge := _edge_distance(p)
+	h += (1.0 - smoothstep(1.0, 9.0, edge)) * (1.3 + 0.78 * sin(0.6 * p.y + p.x) + 0.43 * cos(1.5 * p.x - p.y))
+	h -= 1.65 * (1.0 - smoothstep(0.0, 2.8, edge))
 	for basin in BASINS:
 		var d := _distance(p, basin)
 		if d >= RINGS.back():
@@ -140,9 +138,25 @@ func _elevation(p: Vector2) -> float:
 		var t := inverse_lerp(inner, RINGS[i], d)
 		var profile := lerpf(PROFILE[i], PROFILE[i + 1], t)
 		h = h * lerpf(0.32, 1.0, d) + profile * basin.z
-	# Level the trading post and the apron west of the refinery.
-	var shop_pad := (p - Vector2(-7.25, -14.35)).abs() - Vector2(4.55, 5.0)
-	return h * smoothstep(0.0, 1.25, maxf(shop_pad.x, shop_pad.y))
+	# Level the decks, entrance ramps and bench skid.
+	for pad: Rect2 in [Rect2(-2.6, -37, 15.4, 13.5), Rect2(-28.4, -19.3, 10.3, 11), Rect2(21.5, -13, 5, 5)]:
+		var offset := (p - pad.get_center()).abs() - pad.size * 0.5
+		h *= smoothstep(0.0, 2.0, maxf(offset.x, offset.y))
+	return h
+
+
+func _edge_distance(p: Vector2) -> float:
+	var inset := BOUNDS.size * 0.5 - (p - BOUNDS.get_center()).abs()
+	return minf(inset.x, inset.y)
+
+
+func _trail_distance(p: Vector2) -> float:
+	var distance := INF
+	for trail: Array in TRAILS:
+		for i in range(1, trail.size()):
+			var closest := Geometry2D.get_closest_point_to_segment(p, trail[i - 1], trail[i])
+			distance = minf(distance, closest.distance_squared_to(p))
+	return sqrt(distance)
 
 
 func _dust_color(p: Vector2, h: float) -> Color:
@@ -153,5 +167,6 @@ func _dust_color(p: Vector2, h: float) -> Color:
 		var d := _distance(p, basin)
 		color = color.darkened(0.315 * (1.0 - smoothstep(0.51, 0.99, d)))
 		color = color.lightened(0.21 * (1.0 - smoothstep(0.0, 0.21, absf(1.0 - d))))
-	color = color.darkened(0.34 * smoothstep(16.0, 24.0, -p.y))
-	return color
+	var wear := 1.0 - smoothstep(0.7, 2.2, _trail_distance(p) + 0.18 * sin(p.x + p.y))
+	var dust := Color("756558").lerp(Color("ad9982"), 0.6 * bands)
+	return color.lerp(dust, wear).darkened(0.34 * (1.0 - smoothstep(0, 8, _edge_distance(p))))

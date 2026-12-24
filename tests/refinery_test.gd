@@ -28,10 +28,10 @@ func _run() -> void:
 				"Cutting away the shell keeps its shadow in place.")
 		_check(caster.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 				and not building._surfaces.has(caster), "Hidden walls cannot block clicks.")
-	# Both a sign click and a click into the open passage should work from the mine.
+	# Both a sign click and a click into the open passage should work from the approach path.
 	for height in [3.2, 1.1, 0.1]:
-		_restore(Vector2(3.08, -3.82))
-		_check(building._roof.visible, "Closed roof when viewed from the mine.")
+		_restore(center + Vector2(-2, 11.73))
+		_check(building._roof.visible, "Closed roof when viewed from the approach path.")
 		var target := Vector3(door.x, height, door.y + 0.8)
 		_click(camera.unproject_position(target))
 		_check(not _moon._route.is_empty(), "Click selects the entrance.")

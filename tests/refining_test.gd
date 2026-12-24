@@ -30,7 +30,7 @@ func _run() -> void:
 	session.set_process(false)
 	var start := _inventory(10, 0)
 	start.merge({
-		"type": "welcome", "x": 5.1, "z": -12.55, "yaw": 0.0, "bay": 0, "folded": false,
+		"type": "welcome", "x": 5.1, "z": -27.55, "yaw": 0.0, "bay": 0, "folded": false,
 		"mining": {"xp": 90, "level": 2, "start": 50, "target": 150},
 		"refining": {"xp": 45, "level": 1, "start": 0, "target": 50},
 		"fabrication": {"xp": 100, "level": 2, "start": 50, "target": 150},
@@ -58,7 +58,7 @@ func _run() -> void:
 	moon._process(1.0 / 60)
 	for desk in [1, 2, 3]:
 		var stand := moon._refinery.desk_position(desk)
-		var point := camera.unproject_position(Vector3(stand.x, 1.3, -16.3))
+		var point := camera.unproject_position(Vector3(stand.x, 1.3, -31.3))
 		_click(point)
 		_check(moon._desk == desk and not panel.visible, "Approach the selected part of the furnace first.")
 		_check(moon._marker._color == Moon.ClickMarker.INTERACT_COLOR, "Red click on the controls.")
@@ -89,7 +89,7 @@ func _run() -> void:
 	_check(not panel._buttons["meteoric_iron_bar"].disabled, "Iron unlocks.")
 	_click(panel._buttons["meteoric_iron_bar"].get_global_rect().get_center())
 	_check(session.sent.back().product == "meteoric_iron_bar", "Switch to iron.")
-	moon._walk_to(Vector2.ZERO, Vector2(5.1, -12.55))
+	moon._walk_to(Vector2.ZERO, Vector2(5.1, -27.55))
 	_check(not panel.visible and session.sent.back().type == "stop", "Walking cancels the batch.")
 	var route := moon._route.duplicate()
 	var last := _inventory(8, 1)

@@ -2,6 +2,8 @@ extends Control
 ## Two drawers, with one small readout for the latest pickup when folded.
 
 signal ore_options_requested(point: Vector2, slot: int)
+signal trade_slot_requested(point: Vector2, slot: int, options: bool)
+signal trade_hovered(slot: int)
 signal equip_requested(slot: int)
 signal ore_drop_requested(slot: int)
 signal ore_count_changed
@@ -41,6 +43,8 @@ var _last_placed := -1
 var _outside := false
 var _press: Vector2
 var _hover := -1
+var _trading := false
+var _was_folded := false
 
 @onready var _ghost: Control = $DragPreview
 @onready var _case: Control = $Case
@@ -69,6 +73,8 @@ func apply_server_pack(state: Dictionary, pickup := false) -> bool:
 	# A bar may replace a stack a player is still holding.
 	if _source >= 0 and cargo.item_at(_source) != held:
 		_end_drag()
+	if _trading and _hover >= 0 and cargo.count_at(_hover) == 0:
+		_set_hover(-1)
 	_latest = int(state.primary)
 	if state.has("bay"):
 		_select(int(state.bay))
@@ -102,7 +108,25 @@ func reveal_pickaxe() -> void:
 	_select(_latest / Cargo.BAY_SIZE)
 
 
+func set_trading(active: bool) -> void:
+	if active == _trading:
+		return
+	if _source >= 0:
+		_end_drag()
+	_set_hover(-1)
+	_trading = active
+	if active:
+		_was_folded = _quick.visible
+	_quick.visible = not active and _was_folded
+	_case.visible = not _quick.visible
+	$Case/Title/Fold.visible = not active
+	$Case/Title.mouse_default_cursor_shape = CURSOR_ARROW if active else CURSOR_POINTING_HAND
+	queue_redraw()
+
+
 func _toggle() -> void:
+	if _trading:
+		return
 	_case.visible = not _case.visible
 	_quick.visible = not _case.visible
 	view_changed.emit(_bay, _quick.visible)
@@ -112,7 +136,7 @@ func _toggle() -> void:
 func _select(bay: int) -> void:
 	if _bay != bay:
 		_bay = bay
-		view_changed.emit(_bay, _quick.visible)
+		view_changed.emit(_bay, _was_folded if _trading else _quick.visible)
 	_set_hover(-1)
 	for i in _tabs.size():
 		_tabs[i].set_pressed_no_signal(i == bay)
@@ -149,7 +173,7 @@ func remove_ore(slot: int, amount: int) -> bool:
 
 
 func _refresh_count() -> void:
-	var width := 54 if _latest < 0 else 112 + _quantity(ore_count(cargo.item_at(_latest))).length() * 12
+	var width := 54 if _latest < 0 else 112 + quantity(ore_count(cargo.item_at(_latest))).length() * 12
 	_quick.offset_left = size.x - width
 	ore_count_changed.emit()
 
@@ -170,7 +194,7 @@ func _set_flash(value: float) -> void:
 	queue_redraw()
 
 
-func _quantity(n: int) -> String:
+static func quantity(n: int) -> String:
 	if n >= 1000000:
 		return "%dM" % (n / 1000000)
 	if n >= 10000:
@@ -196,7 +220,10 @@ func _set_hover(slot: int) -> void:
 	if slot == _hover:
 		return
 	_hover = slot
-	if cargo.item_at(slot) in Cargo.PICKS:
+	if _trading:
+		_case.mouse_default_cursor_shape = CURSOR_POINTING_HAND if slot >= 0 else CURSOR_ARROW
+		trade_hovered.emit(slot)
+	elif cargo.item_at(slot) in Cargo.PICKS:
 		_case.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	else:
 		_case.mouse_default_cursor_shape = CURSOR_DRAG if slot >= 0 else CURSOR_ARROW
@@ -228,6 +255,10 @@ func _press_slot(event: InputEventMouseButton) -> void:
 	if slot < 0 or cargo.item_at(slot).is_empty() or event.alt_pressed:
 		return
 	var left := event.button_index == MOUSE_BUTTON_LEFT
+	if _trading:
+		if left or event.button_index == MOUSE_BUTTON_RIGHT:
+			trade_slot_requested.emit(global_position + event.position, slot, not left or event.ctrl_pressed)
+		return
 	if event.button_index == MOUSE_BUTTON_RIGHT or (left and event.ctrl_pressed):
 		ore_options_requested.emit(global_position + event.position, slot)
 	elif left:
@@ -355,7 +386,7 @@ func _draw() -> void:
 			label = item
 			if item in Cargo.PICKS:
 				label = "Impact Alloy" if item == Cargo.IMPACT_PICK else "Lunar pickaxe"
-				if slot == _hover and item != equipped:
+				if slot == _hover and item != equipped and not _trading:
 					label = "Click to equip"
 		if slot == _source and _ghost.visible:
 			draw_rect(rect.grow(-1), Color(GOLD, 0.55), false, 2)
@@ -382,7 +413,9 @@ func _draw() -> void:
 			label = "Swap stacks"
 		else:
 			label = "Move pickaxe" if item in Cargo.PICKS else "Move stack"
-	elif _latest >= 0 and _latest / Cargo.BAY_SIZE != _bay and _flash > 0.0:
+	elif _trading and _hover >= 0 and cargo.item_at(_hover) == Cargo.LUNAR_PICK:
+		label = "Keep starter"
+	elif not _trading and _latest >= 0 and _latest / Cargo.BAY_SIZE != _bay and _flash > 0.0:
 		label = "+1 in " + _tabs[_latest / Cargo.BAY_SIZE].text
 	var pixels := 19 if FONT.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x > 131 else 22
 	draw_string(FONT, Vector2(20, 331), label, HORIZONTAL_ALIGNMENT_LEFT, 131, pixels, GOLD if _outside else CYAN)
@@ -411,7 +444,7 @@ func _draw_stack(slot: int, pos: Vector2) -> void:
 func _draw_amount(canvas: Control, slot: int, baseline: Vector2, align: HorizontalAlignment) -> void:
 	if cargo.item_at(slot) in Cargo.PICKS:
 		return
-	var amount := _quantity(cargo.count_at(slot))
+	var amount := quantity(cargo.count_at(slot))
 	var pixels := 22 if amount.length() <= 3 else 18
 	canvas.draw_string_outline(FONT, baseline, amount, align, 42, pixels, 4, INK)
 	canvas.draw_string(FONT, baseline, amount, align, 42, pixels, GOLD)
@@ -427,5 +460,5 @@ func _draw_quick() -> void:
 	if ICONS.has(item):
 		draw_texture(ICONS[item], rect.position + Vector2(7, 8), Color.WHITE * (1.0 + _flash * 0.7))
 		draw_rect(Rect2(rect.end - Vector2(54, 42), Vector2(2, 32)), Color("526579"))
-		draw_string(FONT, rect.position + Vector2(45, 34), _quantity(ore_count(item)),
+		draw_string(FONT, rect.position + Vector2(45, 34), quantity(ore_count(item)),
 				HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 103, 26, GOLD)

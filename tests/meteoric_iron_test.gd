@@ -40,7 +40,7 @@ func _run() -> void:
 	moon._on_message({"type": "vein", "vein": 1, "available": false})
 	_check(moon._mining_target == rock and lunar.is_depleted() and rock.has_ore(),
 			"A shared lunar depletion leaves the iron approach alone.")
-	for step in 150:
+	for step in 210:
 		moon._process(1.0 / 60.0)
 		moon._animation.advance(1.0 / 60.0)
 		if pack.ore_count(Cargo.METEORIC_IRON) > 0:
