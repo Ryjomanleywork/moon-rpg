@@ -7,7 +7,8 @@ import tempfile
 import time
 import unittest
 
-from world import FIRST_HIT, IRON, LUNAR, METEOR, REFILL, SCHEMA, SPIRE, SWING, World, mining_progress
+from world import (BAR_SECONDS, DESKS, FIRST_HIT, IRON, IRON_BAR, LUNAR, LUNAR_BAR,
+                   METEOR, REFILL, SCHEMA, SPIRE, SWING, World, skill_progress)
 
 
 class Inbox:
@@ -48,7 +49,7 @@ class WorldTests(unittest.TestCase):
         for level, start, target in [(1, 0, 50), (2, 50, 150), (3, 150, 320),
                                      (4, 320, 580), (5, 580, 950)]:
             for xp in (start, target - 1):
-                self.assertEqual(mining_progress(xp),
+                self.assertEqual(skill_progress(xp),
                                  dict(level=level, xp=xp, start=start, target=target))
 
     def test_upgrade_keeps_existing_ore_and_position(self):
@@ -68,8 +69,9 @@ class WorldTests(unittest.TestCase):
         self.assertEqual((pilot.bay, pilot.folded, pilot.primary, pilot.slots[39]), (1, True, 39, 17))
         self.assertEqual(pilot.preferred, {LUNAR: 39})
         self.assertEqual(upgraded.piles(), [dict(id=1, x=3, z=-3.5, amount=4, item=LUNAR)])
-        self.assertEqual(pilot.writer.messages[0]["mining"], mining_progress(0))
-        self.assertEqual(upgraded.db.execute("PRAGMA user_version").fetchone(), (3,))
+        self.assertEqual(pilot.writer.messages[0]["mining"], skill_progress(0))
+        self.assertEqual(pilot.writer.messages[0]["refining"], skill_progress(0))
+        self.assertEqual(upgraded.db.execute("PRAGMA user_version").fetchone(), (4,))
 
     def test_fifth_hit_levels_only_the_miner_and_survives_restart(self):
         self.world.veins[1].left = 5
@@ -81,7 +83,7 @@ class WorldTests(unittest.TestCase):
         for _ in range(4):
             self.advance(SWING)
         strikes = [m["mining"] for m in self.a.writer.messages if m["type"] == "strike"]
-        self.assertEqual(strikes, [mining_progress(xp) for xp in (10, 20, 30, 40, 50)])
+        self.assertEqual(strikes, [skill_progress(xp) for xp in (10, 20, 30, 40, 50)])
         self.assertFalse(any("mining" in m for m in self.b.writer.messages[1:]))
         self.restart()
         self.assertEqual(self.a.writer.messages[0]["mining"], dict(level=2, xp=50, start=50, target=150))
@@ -247,6 +249,98 @@ class WorldTests(unittest.TestCase):
         other = world.join("c" * 64, Inbox(), 2)
         self.assertNotEqual(other.id, b.id)
         self.assertEqual(world.join("b" * 64, Inbox(), 1).id, b.id)
+
+    def test_refine_in_order_from_split_stacks_and_restore(self):
+        a = self.a
+        a.x, a.z = DESKS[1]
+        a.mining_xp = 465
+        a.add(9)
+        a.transfer(0, 39, True)
+        a.add(3, IRON)
+        self.act(a, "refine", desk=1, product=IRON_BAR, level=10)
+        self.assertEqual(a.writer.messages[-1]["reason"], "level")
+        self.act(a, "refine", desk=1, product=LUNAR_BAR, xp=1000, cost=1)
+        self.advance(BAR_SECONDS - 0.1)
+        self.assertEqual((a.refining_xp, a.slots[39]), (0, 1))
+        self.act(a, "refine", desk=1, product=LUNAR_BAR)
+        self.advance(0.11)
+        self.assertEqual((a.refining_xp, a.slots[39], a.slots[0]), (15, 0, 7))
+        for n in range(2, 5):
+            self.advance(BAR_SECONDS)
+            self.assertEqual((a.refining_xp, a.slots[a.preferred[LUNAR_BAR]]), (15*n, n))
+        self.assertEqual(a.writer.messages[-1]["refining"]["level"], 2)
+        self.assertIsNone(a.next_bar)
+        self.assertEqual(a.slots[0], 1)
+        self.act(a, "refine", desk=1, product=IRON_BAR)
+        self.advance(BAR_SECONDS)
+        self.advance(10)
+        self.restart()
+        self.assertEqual((self.a.refining_xp, self.a.mining_xp), (85, 465))
+        self.assertEqual(self.a.writer.messages[0]["refining"], skill_progress(85))
+        self.assertEqual({k: self.a.slots[i] for k, i in self.a.preferred.items()},
+                         {LUNAR: 1, IRON: 1, LUNAR_BAR: 4, IRON_BAR: 1})
+        self.assertIsNone(self.a.next_bar)
+
+    def test_refining_requires_presence_and_can_be_cancelled(self):
+        a = self.a
+        a.add(8)
+        self.act(a, "refine", desk=1, product=LUNAR_BAR)
+        self.assertEqual(a.writer.messages[-1]["reason"], "distance")
+        a.x, a.z = DESKS[2]
+        for desk, product in [(1, LUNAR_BAR), (True, LUNAR_BAR), (2, []), (2, LUNAR)]:
+            self.act(a, "refine", desk=desk, product=product)
+            self.assertIsNone(a.next_bar)
+        for kind in ["stop", "move"]:
+            self.act(a, "refine", desk=2, product=LUNAR_BAR)
+            self.advance(BAR_SECONDS / 2)
+            self.act(a, kind, x=a.x, z=a.z+0.1, yaw=0)
+            self.advance(BAR_SECONDS)
+            self.assertEqual((a.refining_xp, a.slots[0]), (0, 8))
+        self.act(a, "refine", desk=2, product=LUNAR_BAR)
+        self.advance(BAR_SECONDS)
+        self.world.leave(a)
+        self.advance(60)
+        self.restart()
+        self.assertEqual((self.a.refining_xp, self.a.slots[0]), (15, 6))
+        self.assertIsNone(self.a.next_bar)
+
+    def test_full_pack_and_changed_ingredients(self):
+        a = self.a
+        a.x, a.z = DESKS[1]
+        a.add(3)
+        a.add(39, IRON)
+        for slot in range(2, 40):
+            a.transfer(1, slot, True)
+        self.act(a, "refine", desk=1, product=LUNAR_BAR)
+        self.assertEqual(a.writer.messages[-1]["reason"], "full")
+        self.assertEqual(a.slots[0], 3)
+        a.remove(0, 1)
+        self.act(a, "refine", desk=1, product=LUNAR_BAR)
+        self.advance(BAR_SECONDS)
+        self.assertEqual((a.items[0], a.slots[0], a.refining_xp), (LUNAR_BAR, 1, 15))
+        a.remove(1, 1)
+        a.add(2)
+        self.act(a, "refine", desk=1, product=LUNAR_BAR)
+        self.act(a, "drop", slot=1, all=True, x=a.x, z=a.z+0.5)
+        self.advance(BAR_SECONDS)
+        self.assertEqual((a.slots[0], a.refining_xp), (1, 15))
+        self.assertEqual(a.writer.messages[-1]["reason"], "ore")
+
+    def test_simultaneous_refining_and_trading_dropped_bars(self):
+        for i, pilot in enumerate([self.a, self.b], 1):
+            pilot.x, pilot.z = DESKS[i]
+            pilot.add(2*i)
+            self.act(pilot, "refine", desk=i, product=LUNAR_BAR)
+        self.advance(BAR_SECONDS)
+        self.advance(BAR_SECONDS)
+        self.act(self.a, "drop", slot=self.a.primary, all=True, x=self.a.x, z=self.a.z)
+        self.restart()
+        pile, = self.world.piles()
+        self.assertEqual(pile["item"], LUNAR_BAR)
+        self.b.x, self.b.z = DESKS[1]
+        self.act(self.b, "take", id=pile["id"])
+        self.assertEqual((self.a.refining_xp, self.b.refining_xp), (15, 30))
+        self.assertEqual(self.b.slots[self.b.preferred[LUNAR_BAR]], 3)
 
     def test_refinery_aisle_and_north_boundary(self):
         self.a.x, self.a.z = 8.9, -15.4

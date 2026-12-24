@@ -17,6 +17,7 @@ const EXIT := Vector3(0, 0, D + 2.0)
 var _metal := ShaderMaterial.new()
 var _roof: MeshInstance3D
 var _walls: Array[MeshInstance3D] = []
+var _base: MeshInstance3D
 var _plant: MeshInstance3D
 var _surfaces: Dictionary[MeshInstance3D, TriangleMesh] = {}
 var _inside := false
@@ -26,7 +27,7 @@ func _ready() -> void:
 	_metal.shader = preload("res://moon/refinery/metal.gdshader")
 	_section("Floor", Model.floor_plate(), false)
 	_section("Footing", Model.sill())
-	_section("KilnBase", Model.machinery(false))
+	_base = _section("KilnBase", Model.machinery(false))
 	_plant = _section("Kiln", Model.machinery(true))
 	for side in 4:
 		_walls.append(_section(["Front", "East", "Back", "West"][side], Model.wall(side)))
@@ -115,6 +116,10 @@ func _blocks(part: MeshInstance3D, feet: Vector3, eye: Vector3) -> bool:
 	return not _surfaces[part].intersect_segment(eye, feet + Vector3.UP * 1.7).is_empty()
 
 
+func desk_position(desk: int) -> Vector2:
+	return Vector2(position.x + (-1.98 if desk == 1 else 1.98), position.z + 0.42)
+
+
 func pick(origin: Vector3, ray: Vector3, world_hit: Dictionary) -> Dictionary:
 	var nearest := origin.distance_squared_to(world_hit.position) if world_hit else INF
 	var best := world_hit
@@ -128,6 +133,8 @@ func pick(origin: Vector3, ray: Vector3, world_hit: Dictionary) -> Dictionary:
 		if origin.distance_squared_to(point) < nearest:
 			nearest = origin.distance_squared_to(point)
 			best = {"position": point, "face_index": -1}
+			if _inside and part in [_plant, _base]:
+				best["desk"] = 1 if point.x < position.x else 2
 	if best:
 		# The lit apron is a generous target in either direction.
 		var p: Vector3 = best.position - position

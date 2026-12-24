@@ -1,7 +1,9 @@
 extends Control
-## Read-only projection of this pilot's server-confirmed Mining progress.
+## A skill tracker only displays server-confirmed XP.
 
 const TRACKER := preload("res://moon/mining_tracker.svg")
+const PICK := preload("res://moon/mining_pick.svg")
+const FURNACE := preload("res://moon/refinery/furnace.svg")
 const FONT := preload("res://fonts/Jersey10-Regular.ttf")
 const INK := Color("07111f")
 const GOLD := Color("ffd377")
@@ -10,6 +12,7 @@ const LINGER := 4.0
 const FADE := 0.45
 const RISE := 1.12
 
+@export var refining := false
 var xp := 0
 var level := 1
 var _target := 0
@@ -104,7 +107,9 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	draw_texture(TRACKER, Vector2.ZERO)
-	draw_string(FONT, Vector2(54, 37), "Mining", HORIZONTAL_ALIGNMENT_LEFT, 98, 27, Color("fff3da"))
+	draw_texture(FURNACE if refining else PICK, Vector2(16, 13))
+	draw_string(FONT, Vector2(54, 37), "Refining" if refining else "Mining",
+			HORIZONTAL_ALIGNMENT_LEFT, 98, 27, Color("fff3da"))
 	draw_string(FONT, Vector2(137, 36), "Level %d" % level, HORIZONTAL_ALIGNMENT_RIGHT, 113, 24, GOLD)
 	draw_string(FONT, Vector2(19, 78), "%d XP" % xp, HORIZONTAL_ALIGNMENT_LEFT, 105, 20, CYAN)
 	var next := "Level up!" if _level_up else "%d to Level %d" % [_target - xp, level + 1]
@@ -116,8 +121,9 @@ func _draw() -> void:
 	var fill := lerpf(_previous, 1.0 if complete else _fraction, smoothstep(0.0, 0.28, _elapsed))
 	var width := roundi(230.0 * fill)
 	if width > 0:
-		draw_rect(Rect2(20, 48, width, 9), GOLD if complete else Color("42b5e5"))
-		draw_rect(Rect2(20, 48, width, 2), Color("fff4b8") if complete else CYAN)
+		var fill_color := Color("ec9146") if refining else Color("42b5e5")
+		draw_rect(Rect2(20, 48, width, 9), GOLD if complete else fill_color)
+		draw_rect(Rect2(20, 48, width, 2), Color("fff4b8") if complete or refining else CYAN)
 		draw_rect(Rect2(20 + width - 1, 48, 1, 9), Color("ecfcff"))
 	if _gain > 0:
 		_draw_gain()
@@ -134,4 +140,4 @@ func _draw_gain() -> void:
 	var text := "+%d XP" % _gain
 	draw_string_outline(FONT, baseline, text, HORIZONTAL_ALIGNMENT_CENTER, 100, 26, 5,
 			Color(INK, alpha))
-	draw_string(FONT, baseline, text, HORIZONTAL_ALIGNMENT_CENTER, 100, 26, Color(CYAN, alpha))
+	draw_string(FONT, baseline, text, HORIZONTAL_ALIGNMENT_CENTER, 100, 26, Color(GOLD if refining else CYAN, alpha))

@@ -10,16 +10,4 @@
   <path fill="#42566e" d="M17 46h236v15H17z"/>
   <path fill="#070f1a" d="M17 45h236v15H17z"/>
   <path fill="#293e53" d="M20 48h230v9H20z"/>
-  <!-- The mining pick. -->
-  <g transform="translate(16 13)">
-    <path fill="#071320" d="M2 25 21 6l6 6L8 31H2z"/>
-    <path fill="#b57236" d="m4 25 16-16 4 4L8 29H4z"/>
-    <path fill="#ffca69" d="m4 25 16-16 2 2L4 29z"/>
-    <path fill="#071320" d="M2 4h4V2h10v2h5V2h4v2h2v5h-2v3h2v4h2v4h2v10h-4v-5h-2v-4h-3v-3h-4v-3h-3v-3h-4v-2H7V8H2z"/>
-    <path fill="#5584a6" d="M4 5h12v1h5V4h3v3h-2v4h2v4h2v4h2v6l-5-7-8-7L4 6z"/>
-    <path fill="#a5d9ec" d="M4 5h11v2h5v2h3v4h2v4h-2v-3h-4v-3h-4V9h-4V7H4z"/>
-    <path fill="#e8f8ff" d="M5 4h9v2H5zm9 2h4v2h-4zm10 8h2v3h-2zm2 3h2v4h-2z"/>
-    <path fill="#2e4b64" d="m14 10 5-5 6 6-5 5z"/>
-    <path fill="#ffcf65" d="m17 10 2-2 3 3-2 2z"/>
-  </g>
 </svg>

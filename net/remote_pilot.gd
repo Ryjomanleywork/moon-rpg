@@ -18,6 +18,7 @@ func setup(id: int, ground: TriangleMesh) -> void:
 	_ground = ground
 	add_child(_model)
 	_animation = _model.get_node("AnimationPlayer")
+	_animation.add_animation_library(&"console", preload("res://characters/console.tres"))
 	_pick = _model.get_node("Rig/Skeleton3D/LunarPick")
 	_tag.text = "Pilot %d" % id
 	_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -46,6 +47,8 @@ func update_pose(state: Dictionary) -> void:
 			_animation.play(&"Walk", 0.10, 1.5 * _animation.get_animation(&"Walk").length)
 		"Mine":
 			_animation.play(&"Mine", 0.10)
+		"Refine":
+			_animation.play(&"console/Refine", 0.16)
 		_:
 			_animation.play(&"RESET", 0.10, 0.0)
 

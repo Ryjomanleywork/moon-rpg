@@ -12,7 +12,9 @@ var amount := 0
 func _ready() -> void:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	if item == Cargo.METEORIC_IRON:
+	if item in [Cargo.LUNAR_BAR, Cargo.IRON_BAR]:
+		_ingot(surface, Color("a5cbe4") if item == Cargo.LUNAR_BAR else Color("d88654"))
+	elif item == Cargo.METEORIC_IRON:
 		_crystal(surface, Vector3(-0.11, 0, 0.04), Vector3(-0.03, 0.19, 0.03), 0.14)
 		_crystal(surface, Vector3(0.04, 0, -0.06), Vector3(0.02, 0.29, -0.01), 0.18)
 		_crystal(surface, Vector3(0.09, 0, 0.10), Vector3(0.08, 0.16, 0.05), 0.12)
@@ -27,8 +29,24 @@ func _ready() -> void:
 	material.vertex_color_is_srgb = true
 	material.roughness = 0.85
 	material.emission_enabled = true
-	material.emission = Color("571b0a") if item == Cargo.METEORIC_IRON else Color("143454")
+	material.emission = Color("571b0a") if item in [Cargo.METEORIC_IRON, Cargo.IRON_BAR] else Color("143454")
 	material_override = material
+
+
+func _ingot(surface: SurfaceTool, tint: Color) -> void:
+	var bottom := PackedVector3Array()
+	var top := PackedVector3Array()
+	for xz: Vector2 in [Vector2(-1,-1), Vector2(1,-1), Vector2(1,1), Vector2(-1,1)]:
+		var p := Vector3(xz.x * 0.24, 0, xz.y * 0.14).rotated(Vector3.UP, 0.42)
+		bottom.append(p - Vector3.UP * 0.03)
+		top.append(p * 0.78 + Vector3.UP * 0.16)
+	surface.set_color(tint.lightened(0.26))
+	for i in [0, 1, 2, 0, 2, 3]:
+		surface.add_vertex(top[i])
+	for i in 4:
+		surface.set_color(tint.darkened(0.12 if i % 2 else 0.32))
+		for point in [bottom[i-1], bottom[i], top[i], bottom[i-1], top[i], top[i-1]]:
+			surface.add_vertex(point)
 
 
 func _crystal(surface: SurfaceTool, base: Vector3, axis: Vector3, radius: float) -> void:

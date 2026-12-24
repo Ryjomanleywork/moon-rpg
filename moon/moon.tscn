@@ -15,6 +15,7 @@
 [ext_resource type="Script" path="res://moon/mining_hud.gd" id="13_mining_hud"]
 [ext_resource type="Shader" path="res://moon/iron_seams.gdshader" id="14_iron"]
 [ext_resource type="Script" path="res://moon/refinery/refinery.gd" id="15_refinery"]
+[ext_resource type="Script" path="res://moon/refinery/refine_panel.gd" id="16_refine"]
 
 [sub_resource type="ShaderMaterial" id="Material_iron"]
 shader = ExtResource("14_iron")
@@ -224,6 +225,32 @@ script = ExtResource("13_mining_hud")
 
 [node name="ClickMarker" type="Node2D" parent="."]
 script = ExtResource("7_marker")
+
+[node name="RefiningHUD" type="Control" parent="."]
+visible = false
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -286.0
+offset_top = 16.0
+offset_right = -16.0
+offset_bottom = 110.0
+mouse_filter = 2
+script = ExtResource("13_mining_hud")
+refining = true
+
+[node name="RefinePanel" type="Control" parent="."]
+visible = false
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = -250.0
+offset_right = 378.0
+offset_bottom = -62.0
+mouse_force_pass_scroll_events = false
+texture_filter = 1
+script = ExtResource("16_refine")
 
 [node name="InspectionText" type="Label" parent="."]
 visible = false

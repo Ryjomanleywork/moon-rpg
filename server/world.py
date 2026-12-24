@@ -19,6 +19,15 @@ SPIRE = (4.8, -3.95)
 METEOR = (-1.5, -3.35)
 LUNAR = "lunar_ore"
 IRON = "meteoric_iron"
+LUNAR_BAR = "lunar_bar"
+IRON_BAR = "meteoric_iron_bar"
+# Standing positions at the two control desks on the shared refinery floor.
+DESKS = {1: (3.12, -15.13), 2: (7.08, -15.13)}
+BAR_SECONDS = 2.0
+RECIPES = {
+    LUNAR_BAR: dict(ore=LUNAR, cost=2, level=1, xp=15),
+    IRON_BAR: dict(ore=IRON, cost=2, level=2, xp=25),
+}
 FIRST_HIT = 53 / 60
 SWING = 1.5
 REFILL = 15
@@ -59,7 +68,7 @@ class Vein:
         return dict(vein=self.id, available=self.left > 0)
 
 
-def mining_progress(xp):
+def skill_progress(xp):
     # Reaching level L costs 10 × (L² + 1) XP beyond the previous level.
     # Only lifetime XP is stored, so level and progress cannot drift apart.
     level, start = 1, 0
@@ -85,7 +94,8 @@ def slot(value):
 
 class Player:
     def __init__(self, row, writer):
-        self.id, self.x, self.z, self.yaw, self.bay, folded, self.primary, self.mining_xp = row
+        (self.id, self.x, self.z, self.yaw, self.bay, folded, self.primary,
+         self.mining_xp, self.refining_xp) = row
         self.folded = bool(folded)
         self.slots = [0] * SLOTS
         self.items = [None] * SLOTS
@@ -93,6 +103,7 @@ class Player:
         self.vein = None
         self.writer = writer
         self.next_hit = None
+        self.product = self.desk = self.next_bar = None
         self.walk_until = 0
         self.last_move = time.monotonic()
         self.allowance = 0.35
@@ -162,6 +173,32 @@ class Player:
     def stop_mining(self):
         self.vein = self.next_hit = None
 
+    def stop_refining(self):
+        self.product = self.desk = self.next_bar = None
+
+    def bar_inputs(self, desk, product):
+        # Plan the entire conversion before touching inventory. Spend smaller
+        # stacks first so a full pack can reuse a slot freed by this bar.
+        if type(desk) is not int or desk not in DESKS or math.dist((self.x, self.z), DESKS[desk]) > 0.5:
+            return "distance", []
+        if not isinstance(product, str) or product not in RECIPES:
+            return "recipe", []
+        recipe = RECIPES[product]
+        if skill_progress(self.refining_xp)["level"] < recipe["level"]:
+            return "level", []
+        need = recipe["cost"]
+        space = product in self.preferred or 0 in self.slots
+        inputs = []
+        for amount, index in sorted((self.slots[i], i) for i, item in enumerate(self.items)
+                                    if item == recipe["ore"]):
+            take = min(need, amount)
+            space = space or take == amount
+            inputs.append((index, take))
+            need -= take
+            if need == 0:
+                return (None, inputs) if space else ("full", [])
+        return "ore", []
+
     def move(self, msg, now):
         x, z, yaw = msg.get("x"), msg.get("z"), msg.get("yaw")
         if not on_moon(x, z) or not coordinate(yaw):
@@ -175,6 +212,7 @@ class Player:
         self.allowance -= distance
         if distance > 0.0001:
             self.stop_mining()
+            self.stop_refining()
             self.walk_until = now + 0.12
         self.x, self.z, self.yaw = x, z, yaw
         self.dirty = True
@@ -185,7 +223,7 @@ class World:
     def __init__(self, path):
         self.db = sqlite3.connect(path)
         version = self.db.execute("PRAGMA user_version").fetchone()[0]
-        if version not in (0, 1, 2, 3):
+        if version not in (0, 1, 2, 3, 4):
             raise RuntimeError("Unrecognized world database version")
         if version:
             # Keep the previous session's state, including any uncheckpointed WAL pages.
@@ -217,6 +255,14 @@ class World:
                 PRAGMA user_version=3;
                 COMMIT;
             """)
+        if version < 4:
+            self.db.executescript("""
+                BEGIN;
+                ALTER TABLE characters ADD COLUMN refining_xp INTEGER NOT NULL DEFAULT 0
+                    CHECK(refining_xp >= 0);
+                PRAGMA user_version=4;
+                COMMIT;
+            """)
         self.veins = {1: Vein(1, SPIRE, LUNAR, 1, 10), 2: Vein(2, METEOR, IRON, 2, 15)}
         with self.db:
             for v in self.veins.values():
@@ -240,7 +286,7 @@ class World:
             start_left = preferred == 1 if preferred else first
             self.db.execute("INSERT OR IGNORE INTO characters(id,identity,x,z,yaw) VALUES(?,?,?,-0.5,?)",
                             (preferred, identity, 0.5 if start_left else 3.4, math.radians(7)))
-            row = self.db.execute("SELECT id,x,z,yaw,bay,folded,preferred,mining_xp "
+            row = self.db.execute("SELECT id,x,z,yaw,bay,folded,preferred,mining_xp,refining_xp "
                                   "FROM characters WHERE identity=?",
                                   (identity,)).fetchone()
         if row[0] in self.online:
@@ -248,7 +294,7 @@ class World:
         p = Player(row, writer)
         for index, item, amount, receiving in self.db.execute(
                 "SELECT slot,item,amount,receiving FROM inventory WHERE owner=?", (p.id,)):
-            if item not in (LUNAR, IRON):
+            if item not in (LUNAR, IRON) and item not in RECIPES:
                 raise ValueError("Unsupported item in saved inventory")
             p.slots[index], p.items[index] = amount, item
             if receiving:
@@ -260,7 +306,9 @@ class World:
             raise ValueError("Invalid saved stack")
         self.online[p.id] = p
         p.send("welcome", id=p.id, **p.position(), **p.pack(), bay=p.bay, folded=p.folded,
-               veins=[v.state() for v in self.veins.values()], piles=self.piles(), mining=mining_progress(p.mining_xp))
+               veins=[v.state() for v in self.veins.values()], piles=self.piles(),
+               mining=skill_progress(p.mining_xp), refining=skill_progress(p.refining_xp),
+               recipes=RECIPES, bar_seconds=BAR_SECONDS)
         return p
 
     def leave(self, p):
@@ -269,8 +317,9 @@ class World:
                 self.checkpoint(p)
 
     def checkpoint(self, p, inventory=False):
-        self.db.execute("UPDATE characters SET x=?,z=?,yaw=?,bay=?,folded=?,preferred=?,mining_xp=? WHERE id=?",
-                        (p.x, p.z, p.yaw, p.bay, p.folded, p.primary, p.mining_xp, p.id))
+        self.db.execute("UPDATE characters SET x=?,z=?,yaw=?,bay=?,folded=?,preferred=?,"
+                        "mining_xp=?,refining_xp=? WHERE id=?",
+                        (p.x, p.z, p.yaw, p.bay, p.folded, p.primary, p.mining_xp, p.refining_xp, p.id))
         p.dirty = False
         if inventory:
             self.db.execute("DELETE FROM inventory WHERE owner=?", (p.id,))
@@ -290,6 +339,7 @@ class World:
         kind = msg.get("type")
         if kind == "move":
             if not p.move(msg, now):
+                p.stop_refining()
                 p.send("correct", **p.position())
         elif kind == "view":
             if type(msg.get("bay")) is int and msg["bay"] in (0, 1) and type(msg.get("folded")) is bool:
@@ -297,19 +347,32 @@ class World:
                 with self.db:
                     self.checkpoint(p)
         elif kind == "mine":
+            p.stop_refining()
             key = msg.get("vein", 1)
             vein = self.veins.get(key) if type(key) is int else None
             if not vein or not vein.left or not 1.0 <= math.dist((p.x, p.z), vein.center) <= 2.5:
                 p.stop_mining()
                 p.send("stop", **(vein.state() if vein else {}))
-            elif mining_progress(p.mining_xp)["level"] < vein.level:
+            elif skill_progress(p.mining_xp)["level"] < vein.level:
                 p.stop_mining()
                 p.send("stop", required=vein.level, **vein.state())
             elif p.vein is not vein:
                 p.vein = vein
                 p.next_hit = now + FIRST_HIT
+        elif kind == "refine":
+            desk, product = msg.get("desk"), msg.get("product")
+            p.stop_mining()
+            reason, _ = p.bar_inputs(desk, product)
+            if reason:
+                p.stop_refining()
+                p.send("refine_stopped", reason=reason)
+            elif (desk, product) != (p.desk, p.product):
+                p.desk, p.product = desk, product
+                p.next_bar = now + BAR_SECONDS
+                p.send("refining", product=product)
         elif kind == "stop":
             p.stop_mining()
+            p.stop_refining()
         elif kind in ("split", "move_stack"):
             with self.db:
                 if p.transfer(msg.get("src"), msg.get("dst"), kind == "split"):
@@ -365,6 +428,28 @@ class World:
             if player is not actor:
                 player.send("piles", piles=piles)
 
+    def finish_bar(self, p, now):
+        # No reservation on start. A stop or disconnect leaves raw ore intact.
+        product = p.product
+        reason, inputs = p.bar_inputs(p.desk, product)
+        if reason:
+            p.stop_refining()
+            p.send("refine_stopped", reason=reason)
+            return
+        with self.db:
+            for index, amount in inputs:
+                p.remove(index, amount)
+            if not p.add(1, product):
+                raise RuntimeError("Planned refinery output has no slot")
+            p.refining_xp += RECIPES[product]["xp"]
+            self.checkpoint(p, True)
+        reason, _ = p.bar_inputs(p.desk, product)
+        if reason:
+            p.stop_refining()
+        else:
+            p.next_bar = now + BAR_SECONDS
+        p.send("bar", product=product, **p.pack(), refining=skill_progress(p.refining_xp), reason=reason)
+
     def tick(self, now, wall):
         for vein in self.veins.values():
             if not vein.left and wall >= vein.returns:
@@ -373,6 +458,8 @@ class World:
                     self.db.execute("UPDATE vein SET remaining=?, returns_at=0 WHERE id=?", (vein.left, vein.id))
                 self.broadcast("vein", **vein.state())
         for p in self.online.values():
+            if p.next_bar is not None and now >= p.next_bar:
+                self.finish_bar(p, now)
             if p.next_hit is None or now < p.next_hit:
                 continue
             vein = p.vein
@@ -388,7 +475,7 @@ class World:
                     vein.returns = wall + REFILL
                 self.db.execute("UPDATE vein SET remaining=?, returns_at=? WHERE id=?",
                                 (vein.left, vein.returns, vein.id))
-            p.send("strike", **p.pack(), **vein.state(), mining=mining_progress(p.mining_xp))
+            p.send("strike", **p.pack(), **vein.state(), mining=skill_progress(p.mining_xp))
             p.next_hit += SWING
             if vein.left == 0:
                 for miner in self.online.values():
@@ -404,6 +491,7 @@ class World:
 
     def presence(self, now):
         people = [dict(id=p.id, **p.position(), action="Mine" if p.next_hit is not None
+                       else "Refine" if p.next_bar is not None
                        else "Walk" if p.walk_until > now else "RESET") for p in self.online.values()]
         self.broadcast("players", players=people)
 

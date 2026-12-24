@@ -14,6 +14,8 @@ const ICON := preload("res://pack/space_pack.svg")
 const ICONS := {
 	Cargo.LUNAR_ORE: preload("res://pack/lunar_ore.svg"),
 	Cargo.METEORIC_IRON: preload("res://pack/meteoric_iron.svg"),
+	Cargo.LUNAR_BAR: preload("res://pack/lunar_bar.svg"),
+	Cargo.IRON_BAR: preload("res://pack/meteoric_iron_bar.svg"),
 }
 const FONT := preload("res://fonts/Jersey10-Regular.ttf")
 const GOLD := Color("ffd377")
@@ -53,8 +55,12 @@ func _ready() -> void:
 
 
 func apply_server_pack(state: Dictionary, pickup := false) -> bool:
+	var held := cargo.item_at(_source)
 	if not cargo.restore_slots(state.slots, int(state.primary), state.get("items", [])):
 		return false
+	# A bar may replace a stack a player is still holding.
+	if _source >= 0 and cargo.item_at(_source) != held:
+		_end_drag()
 	_latest = int(state.primary)
 	if state.has("bay"):
 		_select(int(state.bay))
@@ -317,7 +323,8 @@ func _draw() -> void:
 			label = "Move stack"
 	elif _latest >= 0 and _latest / Cargo.BAY_SIZE != _bay and _flash > 0.0:
 		label = "+1 in " + _tabs[_latest / Cargo.BAY_SIZE].text
-	draw_string(FONT, Vector2(20, 331), label, HORIZONTAL_ALIGNMENT_LEFT, 131, 22, GOLD if _outside else CYAN)
+	var pixels := 19 if FONT.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x > 131 else 22
+	draw_string(FONT, Vector2(20, 331), label, HORIZONTAL_ALIGNMENT_LEFT, 131, pixels, GOLD if _outside else CYAN)
 	var used := "%d / %d slots" % [cargo.used_slots(), Cargo.CAPACITY]
 	draw_string(FONT, Vector2(143, 331), used, HORIZONTAL_ALIGNMENT_RIGHT, 107, 22, Color("b0c3d5"))
 

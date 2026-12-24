@@ -10,6 +10,7 @@ const MiningOrbit := preload("res://moon/mining_orbit.gd")
 const MiningHUD := preload("res://moon/mining_hud.gd")
 const RockNavigation := preload("res://moon/rock_navigation.gd")
 const Refinery := preload("res://moon/refinery/refinery.gd")
+const RefinePanel := preload("res://moon/refinery/refine_panel.gd")
 const RockMenu := preload("res://moon/rock_menu.gd")
 const OrePile := preload("res://moon/ore_pile.gd")
 const OptionsMenu := preload("res://moon/options_menu.gd")
@@ -38,6 +39,7 @@ var _interactive_faces: Dictionary[int, Boulder] = {}
 var _route := PackedVector2Array()
 var _mining_target: Boulder
 var _pickup_target: OrePile
+var _desk := 0
 var _ore_slot := -1
 var _strike_pending := false
 
@@ -47,6 +49,8 @@ var _strike_pending := false
 @onready var _chips: CPUParticles3D = $RockChips
 @onready var _orbit: MiningOrbit = $MiningOrbit
 @onready var _mining_hud: MiningHUD = $MiningHUD
+@onready var _refining_hud: MiningHUD = $RefiningHUD
+@onready var _panel: RefinePanel = $RefinePanel
 @onready var _rig: CameraRig = $CameraRig
 @onready var _marker: ClickMarker = $ClickMarker
 @onready var _menu: RockMenu = $RockMenu
@@ -85,13 +89,18 @@ func _ready() -> void:
 	_rig.right_clicked.connect(_open_options)
 	_menu.walk_requested.connect(_walk_to)
 	_menu.mine_requested.connect(_mine)
+	_menu.refine_requested.connect(_use_desk)
 	_menu.examine_requested.connect(_examine)
+	_panel.chosen.connect(_begin_refining)
+	_panel.dismissed.connect(_cancel_route)
+	_panel.stopped.connect(_stop_batch)
 	_pack.ore_options_requested.connect(_open_ore_options)
 	_pack.ore_drop_requested.connect(_drop_ore)
 	_pack.ore_count_changed.connect(_refresh_ore_count)
 	$OreMenu/Rows/Examine.pressed.connect(_examine_ore)
 	$OreMenu/Rows/Drop.pressed.connect(_drop_selected_ore.bind(false))
 	$OreMenu/Rows/DropAll.pressed.connect(_drop_selected_ore.bind(true))
+	_animation.add_animation_library(&"console", preload("res://characters/console.tres"))
 	_animation.mixer_applied.connect(_update_strike)
 	_animation.animation_finished.connect(_finish_swing)
 	_pickaxe.hide()
@@ -136,6 +145,7 @@ func _connection_notice(reason: String) -> void:
 	_rig.set_process_unhandled_input(false)
 	_cancel_route()
 	_mining_hud.clear()
+	_refining_hud.clear()
 	_pack.hide()
 	_player.hide()
 	_menu.hide()
@@ -159,9 +169,15 @@ func _restore_position(state: Dictionary) -> void:
 
 
 func _on_message(data: Dictionary) -> void:
-	if data.has("slots") and not _pack.apply_server_pack(data, data.type in ["strike", "taken"]):
-		_connection_notice("Could not load the Space Pack.")
-		return
+	var pickup: bool = data.type in ["strike", "taken", "bar"]
+	if data.has("slots"):
+		var selected_item := _pack.cargo.item_at(_ore_slot)
+		if not _pack.apply_server_pack(data, pickup):
+			_connection_notice("Could not load the Space Pack.")
+			return
+		# The last two pieces of ore can become a bar in the same slot.
+		if _ore_menu.visible and selected_item != _pack.cargo.item_at(_ore_slot):
+			_ore_menu.hide()
 	if data.has("piles"):
 		_sync_piles(data.piles)
 	for state in data.get("veins", []):
@@ -173,6 +189,8 @@ func _on_message(data: Dictionary) -> void:
 			get_window().title = "Astro Void · Pilot %d" % _session.pilot_id
 			_restore_position(data)
 			_mining_hud.restore(data.mining)
+			_refining_hud.restore(data.refining)
+			_panel.configure(data.recipes, data.bar_seconds, _pack.cargo)
 			_pack.transfer_requested.connect(_request_transfer)
 			_pack.view_changed.connect(_save_view)
 			_message.hide()
@@ -184,6 +202,21 @@ func _on_message(data: Dictionary) -> void:
 		"correct":
 			_cancel_route()
 			_restore_position(data)
+		"refining":
+			if _desk and _panel.product == data.product:
+				_animation.play(&"console/Refine", 0.16)
+		"bar":
+			_confirm_bar(data)
+		"refine_stopped":
+			if _desk:
+				_finish_batch()
+				match data.reason:
+					"ore": _show_message("You need two pieces of ore for another bar.")
+					"full": _show_message("Make room in your Space Pack for a bar.")
+					"level": _show_message("Meteoric iron requires Refining level 2.")
+					_:
+						_cancel_route()
+						_show_message("Return to the refinery controls.")
 		"strike":
 			var before := _mining_hud.level
 			_mining_hud.award(data.mining)
@@ -251,7 +284,10 @@ func _sync_piles(piles: Array) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	# Even a tap between frames cancels the trip.
 	if event is InputEventKey and event.pressed:
-		if event.physical_keycode in [KEY_W, KEY_A, KEY_S, KEY_D]:
+		if _desk and event.is_action_pressed(&"ui_cancel"):
+			_cancel_route()
+			get_viewport().set_input_as_handled()
+		elif event.physical_keycode in [KEY_W, KEY_A, KEY_S, KEY_D]:
 			_cancel_route()
 		return
 	if not event is InputEventMouseButton or not event.pressed:
@@ -271,7 +307,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if hit.is_empty():
 		return
 	var rock: Boulder = _interactive_faces.get(hit.face_index)
-	if rock and rock.has_vein():
+	if hit.has("desk"):
+		_use_desk(event.position, hit.desk)
+	elif rock and rock.has_vein():
 		_mine(event.position, rock)
 	else:
 		var goal: Vector3 = hit.get("destination", hit.position)
@@ -284,7 +322,9 @@ func _open_options(point: Vector2) -> void:
 	if hit.is_empty():
 		return
 	var rock: Boulder = _interactive_faces.get(hit.face_index)
-	if rock:
+	if hit.has("desk"):
+		_menu.open_desk(point, _refinery.desk_position(hit.desk), hit.desk)
+	elif rock:
 		_menu.open_at(point, Vector2(hit.position.x, hit.position.z), rock)
 
 
@@ -294,6 +334,55 @@ func _walk_to(point: Vector2, goal: Vector2) -> void:
 	_route = _navigation.path(start, _on_moon(goal))
 	if not _route.is_empty():
 		_marker.flash(point)
+
+
+func _use_desk(point: Vector2, desk: int) -> void:
+	if _desk != desk:
+		_walk_to(point, _refinery.desk_position(desk))
+		if not _route.is_empty():
+			_desk = desk
+	_marker.flash(point, ClickMarker.Kind.INTERACT)
+
+
+func _begin_refining(product: String) -> void:
+	if not _session or not _desk or not _panel.product.is_empty():
+		return
+	_session.send_position()
+	_panel.begin(product)
+	_session.send({"type": "refine", "desk": _desk, "product": product})
+
+
+func _stop_batch() -> void:
+	if _session and not _panel.product.is_empty():
+		_session.send({"type": "stop"})
+	_finish_batch()
+
+
+func _finish_batch() -> void:
+	if _animation.assigned_animation == &"console/Refine":
+		_animation.play(&"RESET", 0.14, 0.0)
+	if _desk:
+		_panel.show_recipes(_refining_hud.level)
+
+
+func _confirm_bar(data: Dictionary) -> void:
+	# A completed bar can arrive just after a click to leave. Keep its reward
+	# without reopening the panel or interrupting the new route.
+	var before := _refining_hud.level
+	_refining_hud.award(data.refining)
+	var bar: String = Cargo.ITEMS[data.product].to_lower()
+	if before < 2 and _refining_hud.level >= 2:
+		_show_message("Refining level 2! You can now cast meteoric iron bars.")
+	elif data.reason == "full":
+		_show_message("Bar complete. Your Space Pack is full.")
+	elif data.reason == "ore":
+		_show_message("You cast a %s. Not enough ore for another." % bar)
+	else:
+		_show_message("You cast a %s." % bar)
+	if _desk and _panel.product == data.product:
+		_panel.completed()
+		if data.reason:
+			_finish_batch()
 
 
 func _mine(point: Vector2, rock: Boulder) -> void:
@@ -421,16 +510,22 @@ func _open_ore_options(point: Vector2, slot: int) -> void:
 
 
 func _refresh_ore_count() -> void:
+	if _panel.visible:
+		_panel.refresh(_refining_hud.level)
+	if _pack.cargo.count_at(_ore_slot) == 0:
+		_ore_menu.hide()
+		return
 	$OreMenu/Rows/Heading.text = "%s × %d" % [_pack.cargo.item_at(_ore_slot), _pack.cargo.count_at(_ore_slot)]
 
 
 func _examine_ore() -> void:
 	_ore_menu.hide()
 	var amount := _pack.cargo.count_at(_ore_slot)
-	if _pack.cargo.item_at(_ore_slot) == Cargo.METEORIC_IRON:
-		_show_message("Meteoric iron × %d. A dark metal flecked with rust." % amount)
-	else:
-		_show_message("Lunar ore × %d. Silver threads run through the blue crystals." % amount)
+	match _pack.cargo.item_at(_ore_slot):
+		Cargo.LUNAR_BAR: _show_message("Lunar bar × %d. A pale ingot stamped with a crescent." % amount)
+		Cargo.IRON_BAR: _show_message("Meteoric iron bar × %d. Twin grooves mark the warm metal." % amount)
+		Cargo.METEORIC_IRON: _show_message("Meteoric iron × %d. A dark metal flecked with rust." % amount)
+		_: _show_message("Lunar ore × %d. Silver threads run through the blue crystals." % amount)
 
 
 func _drop_selected_ore(whole_stack: bool) -> void:
@@ -471,7 +566,9 @@ func _blocked_drop(goal: Vector2, item: StringName) -> bool:
 
 
 func _confirm_drop(amount: int, item: StringName) -> void:
-	if amount == 1:
+	if item in [Cargo.LUNAR_BAR, Cargo.IRON_BAR]:
+		_show_message("You drop %d %s%s." % [amount, item.to_lower(), "" if amount == 1 else "s"])
+	elif amount == 1:
 		_show_message("You drop one piece of %s." % item.to_lower())
 	else:
 		_show_message("You drop %d pieces of %s." % [amount, item.to_lower()])
@@ -546,8 +643,13 @@ func _pick(point: Vector2) -> Dictionary:
 
 
 func _cancel_route() -> void:
-	if _route.is_empty() and not _mining_target:
+	if _route.is_empty() and not _mining_target and not _desk:
 		return
+	if _desk:
+		_desk = 0
+		_stop_batch()
+		_panel.close()
+		_refining_hud.finish()
 	_route.clear()
 	_pickup_target = null
 	_marker.clear()
@@ -578,6 +680,9 @@ func _process(delta: float) -> void:
 		_collect(_pickup_target)
 		_pickup_target = null
 	var at_rock := _mining_target != null and _route.is_empty()
+	var at_desk := _desk != 0 and _route.is_empty()
+	if at_desk:
+		_facing = PI + MODEL_YAW
 	if at_rock:
 		var toward := _mining_target.position - _player.position
 		_facing = atan2(toward.x, toward.z) + MODEL_YAW
@@ -589,10 +694,15 @@ func _process(delta: float) -> void:
 	_update_walk(moving)
 	var yaw := rotate_toward(_player.rotation.y, _facing, TURN_RATE * delta)
 	_player.rotation.y = wrapf(yaw, -PI, PI)
+	if at_desk and not moving and not _panel.visible and is_zero_approx(angle_difference(yaw, _facing)):
+		_mining_hud.clear()
+		_refining_hud.begin()
+		_panel.show_recipes(_refining_hud.level)
 	if at_rock and not moving and _animation.current_animation != &"Mine" \
 			and is_zero_approx(angle_difference(yaw, _facing)):
 		_pickaxe.show()
 		_orbit.begin(_mining_target)
+		_refining_hud.clear()
 		_mining_hud.begin()
 		_strike_pending = true
 		_animation.play(&"Mine", 0.10)

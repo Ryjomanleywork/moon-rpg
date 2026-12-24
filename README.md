@@ -4,6 +4,17 @@ A low-poly space RPG prototype in Godot 4.7.2.
 
 ![The first colonist in the lunar test scene](docs/colonist-on-moon.png)
 
+## Step 1.5.1 · Refining
+
+Enter the refinery and click either blue control desk. Your pilot walks over to the controls. Choose a recipe to make one bar every two seconds until you run out of ore or pack space.
+
+| Refining level | Ore per bar | Output | Refining XP |
+| --- | --- | --- | ---: |
+| 1 | 2 lunar ore | 1 lunar bar | 15 |
+| 2 | 2 meteoric iron | 1 meteoric iron bar | 25 |
+
+Refining has its own XP. Four lunar bars take you past the 50 XP needed for Level 2. Click **Stop** to change recipes. Walk away or press **Esc** to leave the controls. The server spends ore and saves the bar and XP together when each cycle finishes. Leaving partway through a cycle costs nothing. Refining stops when you disconnect.
+
 ## Step 1.5 · Walk-in lunar refinery
 
 | Exterior | Interior |
@@ -13,8 +24,6 @@ A low-poly space RPG prototype in Godot 4.7.2.
 Look north past the blue-gray rock for the three exhaust stacks. Scroll out to frame the whole building. Click the **REFINERY** sign, doorway or striped entrance to walk in. You can also walk through using WASD.
 
 The roof lifts out of view as you enter. Rotate the camera to see the near walls lower, walk around the furnace and click the marked threshold to leave. The view changes independently for each pilot. Both pilots share the same room and can return to their saved positions inside.
-
-This playtest covers the building and movement. The furnace and two control desks are scenery for now.
 
 ## Step 1.4.15 · Meteoric iron
 

@@ -5,7 +5,12 @@ signal added(slot: int)
 
 const LUNAR_ORE := &"Lunar ore"
 const METEORIC_IRON := &"Meteoric iron"
-const ITEMS := {"lunar_ore": LUNAR_ORE, "meteoric_iron": METEORIC_IRON}
+const LUNAR_BAR := &"Lunar bar"
+const IRON_BAR := &"Meteoric iron bar"
+const ITEMS := {
+	"lunar_ore": LUNAR_ORE, "meteoric_iron": METEORIC_IRON,
+	"lunar_bar": LUNAR_BAR, "meteoric_iron_bar": IRON_BAR,
+}
 const BAY_SIZE := 20
 const CAPACITY := 2 * BAY_SIZE
 

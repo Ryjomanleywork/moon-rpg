@@ -3,6 +3,7 @@ extends "res://moon/options_menu.gd"
 
 signal walk_requested(point: Vector2, goal: Vector2)
 signal mine_requested(point: Vector2, rock: Boulder)
+signal refine_requested(point: Vector2, desk: int)
 signal examine_requested(point: Vector2, description: String)
 
 const Boulder := preload("res://moon/boulder.gd")
@@ -10,6 +11,7 @@ const Boulder := preload("res://moon/boulder.gd")
 var _click: Vector2
 var _goal: Vector2
 var _rock: Boulder
+var _desk := 0
 
 
 func _ready() -> void:
@@ -20,6 +22,8 @@ func _ready() -> void:
 
 
 func open_at(point: Vector2, goal: Vector2, rock: Boulder) -> void:
+	_desk = 0
+	$Rows/Examine.text = "Examine rock"
 	_click = point
 	_goal = goal
 	if _rock != rock:
@@ -31,6 +35,21 @@ func open_at(point: Vector2, goal: Vector2, rock: Boulder) -> void:
 	$Rows/Mine.text = "Mine meteoric iron" if rock.item == Boulder.Cargo.METEORIC_IRON else "Mine rock"
 	_refresh_mine()
 	$Rows/Examine.visible = not rock.description.is_empty()
+	present(point)
+
+
+func open_desk(point: Vector2, goal: Vector2, desk: int) -> void:
+	_click = point
+	_goal = goal
+	_desk = desk
+	if _rock:
+		_rock.availability_changed.disconnect(_refresh_mine)
+		_rock = null
+	$Rows/Mine.show()
+	$Rows/Mine.text = "Refine bars"
+	$Rows/Mine.disabled = false
+	$Rows/Examine.show()
+	$Rows/Examine.text = "Examine controls"
 	present(point)
 
 
@@ -46,10 +65,16 @@ func _walk() -> void:
 
 func _mine() -> void:
 	hide()
-	mine_requested.emit(_click, _rock)
+	if _desk:
+		refine_requested.emit(_click, _desk)
+	else:
+		mine_requested.emit(_click, _rock)
 
 
 func _examine() -> void:
 	hide()
+	if _desk:
+		examine_requested.emit(_click, "Refinery controls. Feed two pieces of ore to cast a bar.")
+		return
 	var text := "The vein is empty." if _rock.is_depleted() else _rock.description
 	examine_requested.emit(_click, text)
