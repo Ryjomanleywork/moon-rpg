@@ -2,6 +2,7 @@ extends Control
 ## Two drawers, with one small readout for the latest pickup when folded.
 
 signal ore_options_requested(point: Vector2, slot: int)
+signal equip_requested(slot: int)
 signal ore_drop_requested(slot: int)
 signal ore_count_changed
 signal transfer_requested(source: int, destination: int, one: bool)
@@ -16,6 +17,8 @@ const ICONS := {
 	Cargo.METEORIC_IRON: preload("res://pack/meteoric_iron.svg"),
 	Cargo.LUNAR_BAR: preload("res://pack/lunar_bar.svg"),
 	Cargo.IRON_BAR: preload("res://pack/meteoric_iron_bar.svg"),
+	Cargo.LUNAR_PICK: preload("res://moon/mining_pick.svg"),
+	Cargo.IMPACT_PICK: preload("res://pack/impact_pickaxe.svg"),
 }
 const FONT := preload("res://fonts/Jersey10-Regular.ttf")
 const GOLD := Color("ffd377")
@@ -24,6 +27,8 @@ const INK := Color("080f19")
 const COLUMNS := 5
 
 var cargo := Cargo.new()
+var equipped := &""
+var _seconds := 1.5
 var _bay := 0
 var _latest := -1
 var _flash := 0.0
@@ -42,6 +47,7 @@ var _hover := -1
 
 
 func _ready() -> void:
+	$Case/Equipment.draw.connect(_draw_equipment)
 	cargo.added.connect(_on_pickup)
 	_case.gui_input.connect(_on_case_input)
 	_case.mouse_exited.connect(_set_hover.bind(-1))
@@ -73,6 +79,19 @@ func apply_server_pack(state: Dictionary, pickup := false) -> bool:
 		_ghost.queue_redraw()
 		queue_redraw()
 	return true
+
+
+func show_equipment(item: StringName, seconds: float) -> void:
+	equipped = item
+	_seconds = seconds
+	$Case/Equipment.show()
+	$Case/Equipment.queue_redraw()
+
+
+func reveal_pickaxe() -> void:
+	if _quick.visible:
+		_toggle()
+	_select(_latest / Cargo.BAY_SIZE)
 
 
 func _toggle() -> void:
@@ -169,7 +188,10 @@ func _set_hover(slot: int) -> void:
 	if slot == _hover:
 		return
 	_hover = slot
-	_case.mouse_default_cursor_shape = CURSOR_DRAG if slot >= 0 else CURSOR_ARROW
+	if cargo.item_at(slot) in Cargo.PICKS:
+		_case.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	else:
+		_case.mouse_default_cursor_shape = CURSOR_DRAG if slot >= 0 else CURSOR_ARROW
 	queue_redraw()
 
 
@@ -237,11 +259,15 @@ func _place_one(point: Vector2) -> void:
 
 func _release_stack(point: Vector2) -> void:
 	if not _ghost.visible:
+		var source := _source
 		_end_drag()
+		if _slot_at(point) == source and cargo.item_at(source) in Cargo.PICKS:
+			equip_requested.emit(source)
 		return
 	_drag_to(point)
 	if _outside and get_viewport_rect().has_point(global_position + point):
-		ore_drop_requested.emit(_source)
+		if cargo.item_at(_source) not in Cargo.PICKS:
+			ore_drop_requested.emit(_source)
 		_end_drag()
 		return
 	# Releasing where we just placed a single piece must not undo the split.
@@ -282,6 +308,18 @@ func _notification(what: int) -> void:
 		_end_drag()
 
 
+func _draw_equipment() -> void:
+	var strip: Control = $Case/Equipment
+	strip.draw_rect(Rect2(Vector2.ZERO, strip.size), INK)
+	strip.draw_rect(Rect2(2, 2, 266, 48), Color("607b91"))
+	strip.draw_rect(Rect2(3, 3, 264, 46), Color("192837"))
+	strip.draw_texture(ICONS[equipped], (Vector2(56, 52) - ICONS[equipped].get_size()) / 2)
+	strip.draw_string(FONT, Vector2(53, 20), "EQUIPPED", HORIZONTAL_ALIGNMENT_LEFT, 105, 17, CYAN)
+	strip.draw_string(FONT, Vector2(142, 20), "%s s / swing" % String.num(_seconds, 2),
+			HORIZONTAL_ALIGNMENT_RIGHT, 115, 18, GOLD)
+	strip.draw_string(FONT, Vector2(53, 41), equipped, HORIZONTAL_ALIGNMENT_LEFT, 204, 23, Color("fff3da"))
+
+
 func _draw() -> void:
 	if _quick.visible:
 		_draw_quick()
@@ -302,6 +340,8 @@ func _draw() -> void:
 			continue
 		if label == "Bay empty" or slot == _hover or (_hover < 0 and slot == _latest):
 			label = item
+			if item in Cargo.PICKS:
+				label = "Click to equip" if slot == _hover else ("Impact Alloy" if item == Cargo.IMPACT_PICK else "Lunar pickaxe")
 		if slot == _source and _ghost.visible:
 			draw_rect(rect.grow(-1), Color(GOLD, 0.55), false, 2)
 		else:
@@ -310,7 +350,7 @@ func _draw() -> void:
 	# The player can watch another bay without losing track of an incoming stack.
 	if _ghost.visible:
 		if _outside:
-			label = "Drop stack"
+			label = "Keep pickaxe" if cargo.item_at(_source) in Cargo.PICKS else "Drop stack"
 		elif _destination < 0 or _destination == _source:
 			label = "Return stack"
 		elif _destination == _last_placed:
@@ -320,7 +360,7 @@ func _draw() -> void:
 		elif cargo.count_at(_destination) > 0:
 			label = "Swap stacks"
 		else:
-			label = "Move stack"
+			label = "Move pickaxe" if cargo.item_at(_source) in Cargo.PICKS else "Move stack"
 	elif _latest >= 0 and _latest / Cargo.BAY_SIZE != _bay and _flash > 0.0:
 		label = "+1 in " + _tabs[_latest / Cargo.BAY_SIZE].text
 	var pixels := 19 if FONT.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x > 131 else 22
@@ -342,11 +382,14 @@ func _draw_preview() -> void:
 func _draw_stack(slot: int, pos: Vector2) -> void:
 	if ICONS.has(cargo.item_at(slot)):
 		var flash := _flash if slot == _latest else 0.0
-		draw_texture(ICONS[cargo.item_at(slot)], pos + Vector2(3, 2), Color.WHITE * (1.0 + flash * 0.7))
+		var icon: Texture2D = ICONS[cargo.item_at(slot)]
+		draw_texture(icon, pos + Vector2(21, 20) - icon.get_size() / 2, Color.WHITE * (1.0 + flash * 0.7))
 	_draw_amount(self, slot, pos + Vector2(1, 43), HORIZONTAL_ALIGNMENT_RIGHT)
 
 
 func _draw_amount(canvas: Control, slot: int, baseline: Vector2, align: HorizontalAlignment) -> void:
+	if cargo.item_at(slot) in Cargo.PICKS:
+		return
 	var amount := _quantity(cargo.count_at(slot))
 	var pixels := 22 if amount.length() <= 3 else 18
 	canvas.draw_string_outline(FONT, baseline, amount, align, 42, pixels, 4, INK)

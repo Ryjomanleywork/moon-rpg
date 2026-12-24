@@ -10,7 +10,10 @@ const MiningOrbit := preload("res://moon/mining_orbit.gd")
 const MiningHUD := preload("res://moon/mining_hud.gd")
 const RockNavigation := preload("res://moon/rock_navigation.gd")
 const Refinery := preload("res://moon/refinery/refinery.gd")
+const Workbench := preload("res://moon/workbench.gd")
 const RefinePanel := preload("res://moon/refinery/refine_panel.gd")
+const FabricationPanel := preload("res://moon/refinery/fabrication_panel.gd")
+const Pickaxe := preload("res://characters/pickaxe.gd")
 const RockMenu := preload("res://moon/rock_menu.gd")
 const OrePile := preload("res://moon/ore_pile.gd")
 const OptionsMenu := preload("res://moon/options_menu.gd")
@@ -36,12 +39,15 @@ var _iron_chips := StandardMaterial3D.new()
 var _navigation := RockNavigation.new()
 var _click_mesh := TriangleMesh.new()
 var _interactive_faces: Dictionary[int, Boulder] = {}
+var _workbench_first_face: int
 var _route := PackedVector2Array()
 var _mining_target: Boulder
 var _pickup_target: OrePile
 var _desk := 0
 var _ore_slot := -1
 var _strike_pending := false
+var _pickaxes: Dictionary
+var _swing_speed := 1.0
 
 @onready var _player: Node3D = $Colonist
 @onready var _animation: AnimationPlayer = $Colonist/AnimationPlayer
@@ -51,6 +57,7 @@ var _strike_pending := false
 @onready var _mining_hud: MiningHUD = $MiningHUD
 @onready var _refining_hud: MiningHUD = $RefiningHUD
 @onready var _panel: RefinePanel = $RefinePanel
+@onready var _fabrication: FabricationPanel = $FabricationPanel
 @onready var _rig: CameraRig = $CameraRig
 @onready var _marker: ClickMarker = $ClickMarker
 @onready var _menu: RockMenu = $RockMenu
@@ -59,6 +66,7 @@ var _strike_pending := false
 @onready var _pack: SpacePack = $SpacePack
 @onready var _message: Label = $InspectionText
 @onready var _message_timer: Timer = $InspectionText/Timer
+@onready var _workbench: Workbench = $Workbench
 @onready var _refinery: Refinery = $Refinery
 @onready var _ground := TriangleMesh.new()
 @onready var _facing := _player.rotation.y
@@ -84,6 +92,9 @@ func _ready() -> void:
 					_interactive_faces[first_face + i] = child
 			faces.append_array(rock_faces)
 	_refinery.add_barriers(_navigation)
+	_navigation.add_barrier(_workbench.bounds())
+	_workbench_first_face = faces.size() / 3
+	faces.append_array(_workbench.transform * _workbench.mesh.get_faces())
 	_navigation.build()
 	_click_mesh.create_from_faces(faces)
 	_rig.right_clicked.connect(_open_options)
@@ -94,10 +105,14 @@ func _ready() -> void:
 	_panel.chosen.connect(_begin_refining)
 	_panel.dismissed.connect(_cancel_route)
 	_panel.stopped.connect(_stop_batch)
+	_fabrication.craft_requested.connect(_craft)
+	_fabrication.dismissed.connect(_cancel_route)
+	_pack.equip_requested.connect(_equip)
 	_pack.ore_options_requested.connect(_open_ore_options)
 	_pack.ore_drop_requested.connect(_drop_ore)
 	_pack.ore_count_changed.connect(_refresh_ore_count)
 	$OreMenu/Rows/Examine.pressed.connect(_examine_ore)
+	$OreMenu/Rows/Equip.pressed.connect(_equip_selected)
 	$OreMenu/Rows/Drop.pressed.connect(_drop_selected_ore.bind(false))
 	$OreMenu/Rows/DropAll.pressed.connect(_drop_selected_ore.bind(true))
 	_animation.add_animation_library(&"console", preload("res://characters/console.tres"))
@@ -169,7 +184,15 @@ func _restore_position(state: Dictionary) -> void:
 
 
 func _on_message(data: Dictionary) -> void:
-	var pickup: bool = data.type in ["strike", "taken", "bar"]
+	var pickup: bool = data.type in ["strike", "taken", "bar", "crafted"]
+	if data.has("pickaxes"):
+		_pickaxes = data.pickaxes
+		_fabrication.configure(_pickaxes, _pack)
+	if data.has("equipped"):
+		var seconds: float = _pickaxes[data.equipped].seconds
+		_swing_speed = _pickaxes.lunar_pickaxe.seconds / seconds
+		Pickaxe.fit(_pickaxe, data.equipped)
+		_pack.show_equipment(Cargo.ITEMS[data.equipped], seconds)
 	if data.has("slots"):
 		var selected_item := _pack.cargo.item_at(_ore_slot)
 		if not _pack.apply_server_pack(data, pickup):
@@ -202,13 +225,31 @@ func _on_message(data: Dictionary) -> void:
 		"correct":
 			_cancel_route()
 			_restore_position(data)
+		"crafted":
+			_fabrication.finish()
+			_pack.reveal_pickaxe()
+			_show_message("Click your new Impact Alloy pickaxe in the Space Pack to equip it.")
+		"craft_denied":
+			_fabrication.finish()
+			match data.reason:
+				"full": _show_message("Make room in your Space Pack for a pickaxe.")
+				"materials": _show_message("You need more bars.")
+				"owned": _show_message("You already have this pickaxe.")
+				"level": _show_message("This pickaxe requires Mining level 3.")
+				_:
+					_cancel_route()
+					_show_message("Return to the workbench.")
+		"equipped":
+			_show_message("Equipped %s." % Cargo.ITEMS[data.equipped])
+		"equip_denied":
+			_show_message("That pickaxe is no longer available in this slot.")
 		"refining":
 			if _desk and _panel.product == data.product:
 				_animation.play(&"console/Refine", 0.16)
 		"bar":
 			_confirm_bar(data)
 		"refine_stopped":
-			if _desk:
+			if _desk and _desk != Workbench.ID:
 				_finish_batch()
 				match data.reason:
 					"ore": _show_message("You need two pieces of ore for another bar.")
@@ -223,6 +264,8 @@ func _on_message(data: Dictionary) -> void:
 			_confirm_strike(data.available, _veins[int(data.get("vein", 1))].item)
 			if before < 2 and _mining_hud.level >= 2:
 				_show_message("Mining level 2! You can now mine meteoric iron.")
+			elif before < 3 and _mining_hud.level >= 3:
+				_show_message("Mining level 3! Craft an Impact Alloy pickaxe at the outdoor workbench.")
 		"stop":
 			_cancel_route()
 			if data.has("required"):
@@ -323,7 +366,7 @@ func _open_options(point: Vector2) -> void:
 		return
 	var rock: Boulder = _interactive_faces.get(hit.face_index)
 	if hit.has("desk"):
-		_menu.open_desk(point, _refinery.desk_position(hit.desk), hit.desk)
+		_menu.open_desk(point, _desk_position(hit.desk), hit.desk)
 	elif rock:
 		_menu.open_at(point, Vector2(hit.position.x, hit.position.z), rock)
 
@@ -336,12 +379,35 @@ func _walk_to(point: Vector2, goal: Vector2) -> void:
 		_marker.flash(point)
 
 
+func _desk_position(desk: int) -> Vector2:
+	return _workbench.stand() if desk == Workbench.ID else _refinery.desk_position(desk)
+
+
 func _use_desk(point: Vector2, desk: int) -> void:
 	if _desk != desk:
-		_walk_to(point, _refinery.desk_position(desk))
+		_walk_to(point, _desk_position(desk))
 		if not _route.is_empty():
 			_desk = desk
 	_marker.flash(point, ClickMarker.Kind.INTERACT)
+
+
+func _craft(product: String) -> void:
+	if _session and _desk == Workbench.ID and _route.is_empty():
+		_session.send_position()
+		_session.send({"type": "craft", "product": product})
+
+
+func _equip_selected() -> void:
+	_ore_menu.hide()
+	_equip(_ore_slot)
+
+
+func _equip(slot: int) -> void:
+	var item := _pack.cargo.item_at(slot)
+	if _session and item in Cargo.PICKS:
+		if _mining_target:
+			_cancel_route()
+		_session.send({"type": "equip", "slot": slot, "item": Cargo.ITEMS.find_key(item)})
 
 
 func _begin_refining(product: String) -> void:
@@ -361,7 +427,7 @@ func _stop_batch() -> void:
 func _finish_batch() -> void:
 	if _animation.assigned_animation == &"console/Refine":
 		_animation.play(&"RESET", 0.14, 0.0)
-	if _desk:
+	if _desk and _desk != Workbench.ID:
 		_panel.show_recipes(_refining_hud.level)
 
 
@@ -480,7 +546,7 @@ func _finish_swing(action: StringName) -> void:
 		return
 	if _mining_target.has_ore():
 		_strike_pending = true
-		_animation.play(&"Mine", 0.0)
+		_animation.play(&"Mine", 0.0, _swing_speed)
 	else:
 		_stop_mining()
 
@@ -510,18 +576,29 @@ func _open_ore_options(point: Vector2, slot: int) -> void:
 
 
 func _refresh_ore_count() -> void:
+	if _fabrication.visible:
+		_fabrication.refresh()
 	if _panel.visible:
 		_panel.refresh(_refining_hud.level)
 	if _pack.cargo.count_at(_ore_slot) == 0:
 		_ore_menu.hide()
 		return
-	$OreMenu/Rows/Heading.text = "%s × %d" % [_pack.cargo.item_at(_ore_slot), _pack.cargo.count_at(_ore_slot)]
+	var item := _pack.cargo.item_at(_ore_slot)
+	var tool := item in Cargo.PICKS
+	$OreMenu/Rows/Equip.visible = tool
+	$OreMenu/Rows/Drop.visible = not tool
+	$OreMenu/Rows/DropAll.visible = not tool
+	$OreMenu/Rows/Heading.text = item if tool else "%s × %d" % [item, _pack.cargo.count_at(_ore_slot)]
 
 
 func _examine_ore() -> void:
 	_ore_menu.hide()
 	var amount := _pack.cargo.count_at(_ore_slot)
 	match _pack.cargo.item_at(_ore_slot):
+		Cargo.LUNAR_PICK, Cargo.IMPACT_PICK:
+			var item := _pack.cargo.item_at(_ore_slot)
+			var stats: Dictionary = _pickaxes[Cargo.ITEMS.find_key(item)]
+			_show_message("%s. Mining level %d. %s seconds per swing." % [item, stats.level, String.num(stats.seconds, 2)])
 		Cargo.LUNAR_BAR: _show_message("Lunar bar × %d. A pale ingot stamped with a crescent." % amount)
 		Cargo.IRON_BAR: _show_message("Meteoric iron bar × %d. Twin grooves mark the warm metal." % amount)
 		Cargo.METEORIC_IRON: _show_message("Meteoric iron × %d. A dark metal flecked with rust." % amount)
@@ -639,7 +716,10 @@ func _pick(point: Vector2) -> Dictionary:
 	var camera := get_viewport().get_camera_3d()
 	var origin := to_local(camera.project_ray_origin(point))
 	var ray := global_basis.inverse() * camera.project_ray_normal(point)
-	return _refinery.pick(origin, ray, _click_mesh.intersect_ray(origin, ray))
+	var hit := _refinery.pick(origin, ray, _click_mesh.intersect_ray(origin, ray))
+	if not hit.is_empty() and hit.face_index >= _workbench_first_face:
+		hit["desk"] = Workbench.ID
+	return hit
 
 
 func _cancel_route() -> void:
@@ -649,6 +729,7 @@ func _cancel_route() -> void:
 		_desk = 0
 		_stop_batch()
 		_panel.close()
+		_fabrication.hide()
 		_refining_hud.finish()
 	_route.clear()
 	_pickup_target = null
@@ -694,10 +775,15 @@ func _process(delta: float) -> void:
 	_update_walk(moving)
 	var yaw := rotate_toward(_player.rotation.y, _facing, TURN_RATE * delta)
 	_player.rotation.y = wrapf(yaw, -PI, PI)
-	if at_desk and not moving and not _panel.visible and is_zero_approx(angle_difference(yaw, _facing)):
+	if at_desk and not moving and not _panel.visible and not _fabrication.visible \
+			and is_zero_approx(angle_difference(yaw, _facing)):
 		_mining_hud.clear()
-		_refining_hud.begin()
-		_panel.show_recipes(_refining_hud.level)
+		if _desk == Workbench.ID:
+			_refining_hud.clear()
+			_fabrication.open(_mining_hud.level)
+		else:
+			_refining_hud.begin()
+			_panel.show_recipes(_refining_hud.level)
 	if at_rock and not moving and _animation.current_animation != &"Mine" \
 			and is_zero_approx(angle_difference(yaw, _facing)):
 		_pickaxe.show()
@@ -705,7 +791,7 @@ func _process(delta: float) -> void:
 		_refining_hud.clear()
 		_mining_hud.begin()
 		_strike_pending = true
-		_animation.play(&"Mine", 0.10)
+		_animation.play(&"Mine", 0.10, _swing_speed)
 		if _session:
 			_session.send_position()
 			_session.send({"type": "mine", "vein": _mining_target.vein_id})

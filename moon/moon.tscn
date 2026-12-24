@@ -16,6 +16,8 @@
 [ext_resource type="Shader" path="res://moon/iron_seams.gdshader" id="14_iron"]
 [ext_resource type="Script" path="res://moon/refinery/refinery.gd" id="15_refinery"]
 [ext_resource type="Script" path="res://moon/refinery/refine_panel.gd" id="16_refine"]
+[ext_resource type="Script" path="res://moon/refinery/fabrication_panel.gd" id="17_fabricate"]
+[ext_resource type="Script" path="res://moon/workbench.gd" id="18_bench"]
 
 [sub_resource type="ShaderMaterial" id="Material_iron"]
 shader = ExtResource("14_iron")
@@ -175,6 +177,10 @@ shape = 3
 position = Vector3(5.1, 0, -15.55)
 script = ExtResource("15_refinery")
 
+[node name="Workbench" type="MeshInstance3D" parent="."]
+position = Vector3(8.95, 0.14, -6.95)
+script = ExtResource("18_bench")
+
 [node name="Colonist" parent="." instance=ExtResource("5_colonist")]
 position = Vector3(0.5, 0.013, -0.5)
 rotation_degrees = Vector3(0, 7, 0)
@@ -252,6 +258,19 @@ mouse_force_pass_scroll_events = false
 texture_filter = 1
 script = ExtResource("16_refine")
 
+[node name="FabricationPanel" type="Control" parent="."]
+visible = false
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = -322.0
+offset_right = 378.0
+offset_bottom = -62.0
+mouse_force_pass_scroll_events = false
+texture_filter = 1
+script = ExtResource("17_fabricate")
+
 [node name="InspectionText" type="Label" parent="."]
 visible = false
 anchors_preset = 2
@@ -288,6 +307,13 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.61, 0.83, 0.94, 1)
 theme_override_styles/normal = SubResource("Style_heading")
 text = "Lunar ore"
+
+[node name="Equip" type="Button" parent="OreMenu/Rows"]
+visible = false
+layout_mode = 2
+focus_mode = 0
+text = "Equip"
+alignment = 0
 
 [node name="Examine" type="Button" parent="OreMenu/Rows"]
 layout_mode = 2

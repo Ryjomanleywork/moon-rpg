@@ -1,21 +1,11 @@
-extends Control
+extends "res://moon/refinery/station_panel.gd"
 ## The server supplies the recipes and confirms each completed bar. The gauge
 ## only previews the current cycle and never creates items locally.
 
 signal chosen(product: String)
-signal dismissed
 signal stopped
 
-const Pack := preload("res://pack/space_pack.gd")
-const Cargo := preload("res://pack/cargo.gd")
 const FURNACE := preload("res://moon/refinery/furnace.svg")
-const FONT := Pack.FONT
-const INK := Pack.INK
-const GOLD := Pack.GOLD
-const TEXT := Color("fff3da")
-const MUTED := Color("b0c3d5")
-const PANEL := Color("192837")
-const EDGE := Color("51657b")
 
 var _buttons: Dictionary[String, Button] = {}
 var _recipes: Dictionary
@@ -24,18 +14,15 @@ var _level := 1
 var _duration := 0.0
 var _elapsed := 0.0
 var _made := 0
-var _close: Button
 var _stop: Button
 var product := ""
 
 
 func _ready() -> void:
-	_close = _button("Close", Rect2(318, 13, 32, 32))
-	_close.pressed.connect(dismissed.emit)
+	super()
 	_stop = _button("Stop", Rect2(274, 20, 70, 38))
 	_stop.pressed.connect(stopped.emit)
 	set_process(false)
-	hide()
 
 
 func configure(recipes: Dictionary, seconds: float, cargo: Cargo) -> void:
@@ -46,21 +33,6 @@ func configure(recipes: Dictionary, seconds: float, cargo: Cargo) -> void:
 		var b := _button(key, Rect2(14, 52 + _buttons.size() * 63, 334, 59))
 		b.pressed.connect(chosen.emit.bind(key))
 		_buttons[key] = b
-
-
-func _button(title: String, rect: Rect2) -> Button:
-	var b := Button.new()
-	b.name = title
-	b.position = rect.position
-	b.size = rect.size
-	b.focus_mode = FOCUS_NONE
-	b.mouse_default_cursor_shape = CURSOR_POINTING_HAND
-	for state in ["normal", "hover", "pressed", "disabled"]:
-		b.add_theme_stylebox_override(state, StyleBoxEmpty.new())
-	b.mouse_entered.connect(queue_redraw)
-	b.mouse_exited.connect(queue_redraw)
-	add_child(b)
-	return b
 
 
 func show_recipes(level: int) -> void:
@@ -117,23 +89,8 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
-func _rim(inset: float, color: Color) -> void:
-	var end := size - Vector2.ONE * inset
-	var cut := 12 - inset * 0.5
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(inset + cut, inset), Vector2(end.x - cut, inset),
-		Vector2(end.x, inset + cut), Vector2(end.x, end.y - cut),
-		Vector2(end.x - cut, end.y), Vector2(inset + cut, end.y),
-		Vector2(inset, end.y - cut), Vector2(inset, inset + cut)
-	]), color)
-
-
 func _draw() -> void:
-	_rim(0, INK)
-	_rim(3, Color("8494a8"))
-	_rim(5, Color("34455b"))
-	_rim(8, INK)
-	_rim(10, PANEL)
+	_draw_frame()
 	if not product.is_empty():
 		_draw_batch()
 		return
@@ -141,9 +98,6 @@ func _draw() -> void:
 	draw_string(FONT, Vector2(55, 38), "Refine bars", HORIZONTAL_ALIGNMENT_LEFT, 184, 29, TEXT)
 	var speed := "%s s / bar" % String.num(_duration, 2)
 	draw_string(FONT, Vector2(207, 36), speed, HORIZONTAL_ALIGNMENT_RIGHT, 98, 20, MUTED)
-	var color := GOLD if _close.is_hovered() else MUTED
-	draw_line(Vector2(328, 23), Vector2(340, 35), color, 3)
-	draw_line(Vector2(328, 35), Vector2(340, 23), color, 3)
 	for key in _buttons:
 		_draw_recipe(key, _buttons[key])
 

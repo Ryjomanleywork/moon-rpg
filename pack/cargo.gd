@@ -7,9 +7,13 @@ const LUNAR_ORE := &"Lunar ore"
 const METEORIC_IRON := &"Meteoric iron"
 const LUNAR_BAR := &"Lunar bar"
 const IRON_BAR := &"Meteoric iron bar"
+const LUNAR_PICK := &"Lunar pickaxe"
+const IMPACT_PICK := &"Impact Alloy pickaxe"
+const PICKS := [LUNAR_PICK, IMPACT_PICK]
 const ITEMS := {
 	"lunar_ore": LUNAR_ORE, "meteoric_iron": METEORIC_IRON,
 	"lunar_bar": LUNAR_BAR, "meteoric_iron_bar": IRON_BAR,
+	"lunar_pickaxe": LUNAR_PICK, "impact_pickaxe": IMPACT_PICK,
 }
 const BAY_SIZE := 20
 const CAPACITY := 2 * BAY_SIZE
@@ -47,7 +51,7 @@ func restore_slots(slots: Array, primary: int, items: Array = []) -> bool:
 			restored.append(null)
 			continue
 		var item: StringName = LUNAR_ORE if items.is_empty() else ITEMS.get(items[i], &"")
-		if item.is_empty():
+		if item.is_empty() or (item in PICKS and amount != 1):
 			return false
 		var stack := Stack.new(item)
 		stack.amount = int(amount)
@@ -97,11 +101,13 @@ func used_slots() -> int:
 
 
 func can_add(item: StringName) -> bool:
+	if item in PICKS:
+		return used_slots() < CAPACITY and slot_of(item) < 0
 	return not item.is_empty() and (used_slots() < CAPACITY or slot_of(item) >= 0)
 
 
 func add(item: StringName, bay: int, amount := 1, preferred := -1) -> bool:
-	if amount <= 0 or not can_add(item) or bay not in [0, 1]:
+	if amount <= 0 or (item in PICKS and amount != 1) or not can_add(item) or bay not in [0, 1]:
 		return false
 	# New ore keeps going to the original stack after a player splits pieces off.
 	var slot := preferred if item_at(preferred) == item else slot_of(item)

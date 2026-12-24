@@ -7,8 +7,8 @@ import tempfile
 import time
 import unittest
 
-from world import (BAR_SECONDS, DESKS, FIRST_HIT, IRON, IRON_BAR, LUNAR, LUNAR_BAR,
-                   METEOR, REFILL, SCHEMA, SPIRE, SWING, World, skill_progress)
+from world import (BAR_SECONDS, BENCH, DESKS, FIRST_HIT, IMPACT, IRON, IRON_BAR, LUNAR, LUNAR_BAR,
+                   METEOR, REFILL, SCHEMA, SPIRE, STARTER, SWING, World, skill_progress)
 
 
 class Inbox:
@@ -71,7 +71,87 @@ class WorldTests(unittest.TestCase):
         self.assertEqual(upgraded.piles(), [dict(id=1, x=3, z=-3.5, amount=4, item=LUNAR)])
         self.assertEqual(pilot.writer.messages[0]["mining"], skill_progress(0))
         self.assertEqual(pilot.writer.messages[0]["refining"], skill_progress(0))
-        self.assertEqual(upgraded.db.execute("PRAGMA user_version").fetchone(), (4,))
+        self.assertEqual(pilot.equipped, STARTER)
+        self.assertEqual(upgraded.db.execute("PRAGMA user_version").fetchone(), (5,))
+
+    def test_craft_then_swap_picks_across_restarts(self):
+        a = self.a
+        a.mining_xp = 150
+        a.x, a.z = BENCH
+        a.add(8, LUNAR_BAR)
+        a.add(6, IRON_BAR)
+        a.transfer(0, 35, True)
+        a.transfer(1, 32, True)
+        a.bay = 1
+        self.act(a, "craft", product=IMPACT, cost={})
+        self.assertEqual((a.equipped, a.items[20], a.slots[:2]), (STARTER, IMPACT, [4, 3]))
+        self.assertEqual(sum(a.slots), 8)
+        self.act(a, "craft", product=IMPACT)
+        self.assertEqual(a.writer.messages[-1]["reason"], "owned")
+        self.act(a, "move_stack", src=20, dst=0)
+        self.act(a, "drop", slot=0, all=True, x=a.x, z=a.z)
+        self.assertFalse(self.world.piles())
+        self.restart()
+        self.assertEqual(self.a.items[0], IMPACT)
+        self.act(self.a, "equip", slot=0, item=IMPACT)
+        self.act(self.a, "equip", slot=0, item=IMPACT)
+        self.assertEqual(self.a.writer.messages[-1]["type"], "equip_denied")
+        self.act(self.a, "craft", product=IMPACT)
+        self.assertEqual(self.a.writer.messages[-1]["reason"], "owned")
+        self.restart()
+        self.assertEqual((self.a.equipped, self.a.items[0]), (IMPACT, STARTER))
+        self.assertEqual(self.b.equipped, STARTER)
+        self.assertEqual(sum(self.a.slots), 8)
+        self.world.presence(self.now)
+        other = next(p for p in self.b.writer.messages[-1]["players"] if p["id"] == self.a.id)
+        self.assertEqual(other["equipped"], IMPACT)
+        self.assertNotIn("items", other)
+        self.a.x, self.a.z = SPIRE[0] - 1.8, SPIRE[1]
+        self.act(self.a, "mine")
+        self.advance(FIRST_HIT / 1.2 - 0.01)
+        self.assertEqual(self.a.mining_xp, 150)
+        self.advance(0.02)
+        self.assertEqual(self.a.mining_xp, 160)
+        self.advance(1.23)
+        self.assertEqual(self.a.mining_xp, 160)
+        self.advance(0.02)
+        self.assertEqual(self.a.mining_xp, 170)
+        self.act(self.a, "equip", slot=0, item=STARTER)
+        self.assertIsNone(self.a.next_hit)
+        self.assertEqual((self.a.equipped, self.a.items[0]), (STARTER, IMPACT))
+        self.act(self.a, "mine", seconds=0.1, equipped=IMPACT)
+        self.assertAlmostEqual(self.a.next_hit, self.now + FIRST_HIT)
+
+    def test_craft_rejections_and_reusing_a_slot_in_a_full_pack(self):
+        a = self.a
+        a.add(5, LUNAR_BAR)
+        a.add(2, IRON_BAR)
+        a.x, a.z = DESKS[3]
+        self.act(a, "craft", product=IMPACT)
+        self.assertEqual(a.writer.messages[-1]["reason"], "distance")
+        a.x, a.z = BENCH
+        a.mining_xp = 149
+        self.act(a, "craft", product=IMPACT, level=99)
+        self.assertEqual(a.writer.messages[-1]["reason"], "level")
+        a.mining_xp = 150
+        self.act(a, "craft", product=IMPACT)
+        self.assertEqual(a.writer.messages[-1]["reason"], "materials")
+        self.act(a, "craft", product=[])
+        self.act(a, "craft", product=STARTER)
+        self.act(a, "equip", slot=0, item=IMPACT)
+        self.assertEqual((a.slots[:2], a.equipped), ([5, 2], STARTER))
+        a.add(2, IRON_BAR)
+        a.add(38, LUNAR)
+        for i in range(3, 40):
+            a.transfer(2, i, True)
+        self.act(a, "craft", product=IMPACT)
+        self.assertEqual(a.writer.messages[-1]["reason"], "full")
+        self.assertEqual(a.slots[:2], [5, 4])
+        a.remove(0, 1)
+        self.act(a, "craft", product=IMPACT)
+        self.assertEqual((a.items[0], a.slots[0], a.slots[1]), (IMPACT, 1, 1))
+        self.act(a, "equip", slot=0, item=IMPACT)
+        self.assertEqual(a.items[0], STARTER)
 
     def test_fifth_hit_levels_only_the_miner_and_survives_restart(self):
         self.world.veins[1].left = 5

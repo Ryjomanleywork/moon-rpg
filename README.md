@@ -4,6 +4,19 @@ A low-poly space RPG prototype in Godot 4.7.2.
 
 ![The first colonist in the lunar test scene](docs/colonist-on-moon.png)
 
+## Step 1.6 · Fabricate a pickaxe
+
+Look east of the blue lunar ore rock for the freestanding workbench with a blue task light and gold clamps. Click it to walk over and see the recipe. At **Mining level 3**, select **Craft pickaxe** to turn **4 lunar bars and 3 meteoric iron bars** into an Impact Alloy pickaxe. Mining the eight lunar ore and six meteoric iron yourself earns 170 XP, enough to unlock the recipe.
+
+The new pickaxe goes into your Space Pack. Click it or right-click and choose **Equip**. The old pickaxe takes its place in the same slot. The strip above the open pack shows the active tool. Switching tools stops mining, so click the rock again to start a new swing.
+
+| Pickaxe | Mining level | Time per swing |
+| --- | ---: | ---: |
+| Lunar | 1 | 1.50 s |
+| Impact Alloy | 3 | 1.25 s |
+
+For this playtest each pilot can own one of each pickaxe. You can move the spare between bays. Both tools stay with your pilot and cannot be dropped. The server saves your choice and other pilots can see which pickaxe you use.
+
 ## Step 1.5.1 · Refining
 
 Enter the refinery and click the glowing furnace opening. Your pilot walks to the loading edge. You can also click the rollers on either side. Choose a recipe to make one bar every two seconds until you run out of ore or pack space.
@@ -43,7 +56,7 @@ Mining a piece of lunar ore earns **10 XP**. A cyan number rises above your pilo
 | 4 | 320 | 32 |
 | 5 | 580 | 58 |
 
-Each pilot starts at Level 1 and keeps any existing ore. XP stays with the miner even if another player picks up the ore. The server saves XP with each ore reward. Levels currently track progress without changing swing speed or yield.
+Each pilot starts at Level 1 and keeps any existing ore. XP stays with the miner even if another player picks up the ore. The server saves XP with each ore reward. Mining levels unlock materials and tools. Your equipped pickaxe determines swing speed.
 
 ## Step 1.4.13 · Local multiplayer and character saves
 

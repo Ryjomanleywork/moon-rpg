@@ -30,6 +30,13 @@ RECIPES = {
 }
 FIRST_HIT = 53 / 60
 SWING = 1.5
+BENCH = (8.95, -5.72)
+STARTER = "lunar_pickaxe"
+IMPACT = "impact_pickaxe"
+PICKAXES = {
+    STARTER: dict(level=1, seconds=SWING),
+    IMPACT: dict(level=3, seconds=1.25, cost={LUNAR_BAR: 4, IRON_BAR: 3}),
+}
 REFILL = 15
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS characters (
@@ -95,7 +102,7 @@ def slot(value):
 class Player:
     def __init__(self, row, writer):
         (self.id, self.x, self.z, self.yaw, self.bay, folded, self.primary,
-         self.mining_xp, self.refining_xp) = row
+         self.mining_xp, self.refining_xp, self.equipped) = row
         self.folded = bool(folded)
         self.slots = [0] * SLOTS
         self.items = [None] * SLOTS
@@ -120,6 +127,8 @@ class Player:
         return dict(x=self.x, z=self.z, yaw=self.yaw)
 
     def add(self, amount, item=LUNAR):
+        if item in PICKAXES and (amount != 1 or self.owns(item)):
+            return False
         if item not in self.preferred:
             if 0 not in self.slots:
                 return False
@@ -176,9 +185,28 @@ class Player:
     def stop_refining(self):
         self.product = self.desk = self.next_bar = None
 
+    def owns(self, item):
+        return self.equipped == item or item in self.preferred
+
+    def inputs(self, costs, product):
+        # Plan across both bays before spending anything. Use small stacks
+        # first so a full pack can reuse a slot emptied by the recipe.
+        space = product in self.preferred or 0 in self.slots
+        inputs = []
+        for kind, need in costs.items():
+            stacks = sorted((self.slots[i], i) for i, item in enumerate(self.items) if item == kind)
+            for amount, index in stacks:
+                take = min(need, amount)
+                space = space or take == amount
+                inputs.append((index, take))
+                need -= take
+                if need == 0:
+                    break
+            if need:
+                return "materials", []
+        return (None, inputs) if space else ("full", [])
+
     def bar_inputs(self, desk, product):
-        # Plan the entire conversion before touching inventory. Spend smaller
-        # stacks first so a full pack can reuse a slot freed by this bar.
         if type(desk) is not int or desk not in DESKS or math.dist((self.x, self.z), DESKS[desk]) > 0.5:
             return "distance", []
         if not isinstance(product, str) or product not in RECIPES:
@@ -186,18 +214,26 @@ class Player:
         recipe = RECIPES[product]
         if skill_progress(self.refining_xp)["level"] < recipe["level"]:
             return "level", []
-        need = recipe["cost"]
-        space = product in self.preferred or 0 in self.slots
-        inputs = []
-        for amount, index in sorted((self.slots[i], i) for i, item in enumerate(self.items)
-                                    if item == recipe["ore"]):
-            take = min(need, amount)
-            space = space or take == amount
-            inputs.append((index, take))
-            need -= take
-            if need == 0:
-                return (None, inputs) if space else ("full", [])
-        return "ore", []
+        reason, inputs = self.inputs({recipe["ore"]: recipe["cost"]}, product)
+        return ("ore" if reason == "materials" else reason), inputs
+
+    def pickaxe_inputs(self, product):
+        if math.dist((self.x, self.z), BENCH) > 0.5:
+            return "distance", []
+        recipe = PICKAXES.get(product) if isinstance(product, str) else None
+        if not recipe or "cost" not in recipe:
+            return "recipe", []
+        if self.owns(product):
+            return "owned", []
+        if skill_progress(self.mining_xp)["level"] < recipe["level"]:
+            return "level", []
+        return self.inputs(recipe["cost"], product)
+
+    def convert(self, inputs, product):
+        for index, amount in inputs:
+            self.remove(index, amount)
+        if not self.add(1, product):
+            raise RuntimeError("Planned product has no slot")
 
     def move(self, msg, now):
         x, z, yaw = msg.get("x"), msg.get("z"), msg.get("yaw")
@@ -223,7 +259,7 @@ class World:
     def __init__(self, path):
         self.db = sqlite3.connect(path)
         version = self.db.execute("PRAGMA user_version").fetchone()[0]
-        if version not in (0, 1, 2, 3, 4):
+        if version not in (0, 1, 2, 3, 4, 5):
             raise RuntimeError("Unrecognized world database version")
         if version:
             # Keep the previous session's state, including any uncheckpointed WAL pages.
@@ -263,6 +299,14 @@ class World:
                 PRAGMA user_version=4;
                 COMMIT;
             """)
+        if version < 5:
+            # Existing pilots already wield the starter. Even a full pack can migrate.
+            self.db.executescript("""
+                BEGIN;
+                ALTER TABLE characters ADD COLUMN equipped TEXT NOT NULL DEFAULT 'lunar_pickaxe';
+                PRAGMA user_version=5;
+                COMMIT;
+            """)
         self.veins = {1: Vein(1, SPIRE, LUNAR, 1, 10), 2: Vein(2, METEOR, IRON, 2, 15)}
         with self.db:
             for v in self.veins.values():
@@ -286,15 +330,20 @@ class World:
             start_left = preferred == 1 if preferred else first
             self.db.execute("INSERT OR IGNORE INTO characters(id,identity,x,z,yaw) VALUES(?,?,?,-0.5,?)",
                             (preferred, identity, 0.5 if start_left else 3.4, math.radians(7)))
-            row = self.db.execute("SELECT id,x,z,yaw,bay,folded,preferred,mining_xp,refining_xp "
+            row = self.db.execute("SELECT id,x,z,yaw,bay,folded,preferred,mining_xp,refining_xp,equipped "
                                   "FROM characters WHERE identity=?",
                                   (identity,)).fetchone()
         if row[0] in self.online:
             return None
         p = Player(row, writer)
+        if p.equipped not in PICKAXES:
+            raise ValueError("Unknown equipped tool")
         for index, item, amount, receiving in self.db.execute(
                 "SELECT slot,item,amount,receiving FROM inventory WHERE owner=?", (p.id,)):
-            if item not in (LUNAR, IRON) and item not in RECIPES:
+            if item in PICKAXES:
+                if amount != 1 or p.owns(item):
+                    raise ValueError("Invalid saved pickaxe")
+            elif item not in (LUNAR, IRON) and item not in RECIPES:
                 raise ValueError("Unsupported item in saved inventory")
             p.slots[index], p.items[index] = amount, item
             if receiving:
@@ -308,7 +357,7 @@ class World:
         p.send("welcome", id=p.id, **p.position(), **p.pack(), bay=p.bay, folded=p.folded,
                veins=[v.state() for v in self.veins.values()], piles=self.piles(),
                mining=skill_progress(p.mining_xp), refining=skill_progress(p.refining_xp),
-               recipes=RECIPES, bar_seconds=BAR_SECONDS)
+               recipes=RECIPES, bar_seconds=BAR_SECONDS, pickaxes=PICKAXES, equipped=p.equipped)
         return p
 
     def leave(self, p):
@@ -318,8 +367,9 @@ class World:
 
     def checkpoint(self, p, inventory=False):
         self.db.execute("UPDATE characters SET x=?,z=?,yaw=?,bay=?,folded=?,preferred=?,"
-                        "mining_xp=?,refining_xp=? WHERE id=?",
-                        (p.x, p.z, p.yaw, p.bay, p.folded, p.primary, p.mining_xp, p.refining_xp, p.id))
+                        "mining_xp=?,refining_xp=?,equipped=? WHERE id=?",
+                        (p.x, p.z, p.yaw, p.bay, p.folded, p.primary, p.mining_xp, p.refining_xp,
+                         p.equipped, p.id))
         p.dirty = False
         if inventory:
             self.db.execute("DELETE FROM inventory WHERE owner=?", (p.id,))
@@ -358,7 +408,21 @@ class World:
                 p.send("stop", required=vein.level, **vein.state())
             elif p.vein is not vein:
                 p.vein = vein
-                p.next_hit = now + FIRST_HIT
+                p.next_hit = now + FIRST_HIT * (PICKAXES[p.equipped]["seconds"] / SWING)
+        elif kind == "craft":
+            product = msg.get("product")
+            reason, inputs = p.pickaxe_inputs(product)
+            if reason:
+                p.send("craft_denied", reason=reason)
+                return
+            p.stop_mining()
+            p.stop_refining()
+            with self.db:
+                p.convert(inputs, product)
+                self.checkpoint(p, True)
+            p.send("crafted", product=product, **p.pack())
+        elif kind == "equip":
+            self.equip(p, msg.get("slot"), msg.get("item"))
         elif kind == "refine":
             desk, product = msg.get("desk"), msg.get("product")
             p.stop_mining()
@@ -385,6 +449,20 @@ class World:
         else:
             p.send("invalid")
 
+    def equip(self, p, src, item):
+        # Match both slot and identity. A repeated click cannot swap back.
+        if (not slot(src) or p.items[src] != item or not isinstance(item, str)
+                or item not in PICKAXES or skill_progress(p.mining_xp)["level"] < PICKAXES[item]["level"]):
+            p.send("equip_denied", **p.pack(), equipped=p.equipped)
+            return
+        p.stop_mining()
+        with self.db:
+            del p.preferred[item]
+            p.items[src], p.equipped = p.equipped, item
+            p.preferred[p.items[src]] = src
+            self.checkpoint(p, True)
+        p.send("equipped", **p.pack(), equipped=p.equipped)
+
     def drop(self, p, msg):
         src, x, z = msg.get("slot"), msg.get("x"), msg.get("z")
         if not slot(src) or not p.slots[src] or type(msg.get("all")) is not bool:
@@ -392,6 +470,8 @@ class World:
         if not on_moon(x, z) or math.hypot(x - p.x, z - p.z) > 1.05:
             return
         item = p.items[src]
+        if item in PICKAXES:
+            return  # The pilot keeps both tools during this playtest.
         n = p.slots[src] if msg["all"] else 1
         nearby = next((a for a in self.piles() if math.hypot(a["x"] - x, a["z"] - z) < 0.45), None)
         if nearby and nearby["item"] != item:
@@ -437,10 +517,7 @@ class World:
             p.send("refine_stopped", reason=reason)
             return
         with self.db:
-            for index, amount in inputs:
-                p.remove(index, amount)
-            if not p.add(1, product):
-                raise RuntimeError("Planned refinery output has no slot")
+            p.convert(inputs, product)
             p.refining_xp += RECIPES[product]["xp"]
             self.checkpoint(p, True)
         reason, _ = p.bar_inputs(p.desk, product)
@@ -476,7 +553,7 @@ class World:
                 self.db.execute("UPDATE vein SET remaining=?, returns_at=? WHERE id=?",
                                 (vein.left, vein.returns, vein.id))
             p.send("strike", **p.pack(), **vein.state(), mining=skill_progress(p.mining_xp))
-            p.next_hit += SWING
+            p.next_hit += PICKAXES[p.equipped]["seconds"]
             if vein.left == 0:
                 for miner in self.online.values():
                     if miner.vein is vein:
@@ -490,7 +567,7 @@ class World:
             self.last_save = now
 
     def presence(self, now):
-        people = [dict(id=p.id, **p.position(), action="Mine" if p.next_hit is not None
+        people = [dict(id=p.id, **p.position(), equipped=p.equipped, action="Mine" if p.next_hit is not None
                        else "Refine" if p.next_bar is not None
                        else "Walk" if p.walk_until > now else "RESET") for p in self.online.values()]
         self.broadcast("players", players=people)

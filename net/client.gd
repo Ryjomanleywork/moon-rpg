@@ -21,6 +21,7 @@ var _sent_login := false
 var _buffer := ""
 var _last_sent := Vector3.INF
 var _next_move := 0
+var _pickaxes: Dictionary
 
 
 func begin(player: Node3D, ground: TriangleMesh, pilot: int, port := PORT) -> void:
@@ -117,6 +118,7 @@ func _read_messages() -> void:
 				_tcp.set_no_delay(true)
 				_key = ""
 				pilot_id = int(packet.id)
+				_pickaxes = packet.get("pickaxes", {})
 				received.emit(packet)
 			"players":
 				_update_peers(packet.players)
@@ -135,7 +137,7 @@ func _update_peers(players: Array) -> void:
 			var peer := RemotePilot.new()
 			peers[id] = peer
 			add_child(peer)
-			peer.setup(id, _ground)
+			peer.setup(id, _ground, _pickaxes)
 		peers[id].update_pose(state)
 	for id in absent:
 		peers[id].queue_free()

@@ -3,10 +3,14 @@ extends Node3D
 
 const COLONIST := preload("res://characters/colonist.glb")
 const FONT := preload("res://fonts/Jersey10-Regular.ttf")
+const Pickaxe := preload("res://characters/pickaxe.gd")
 
 var _model: Node3D = COLONIST.instantiate()
 var _animation: AnimationPlayer
-var _pick: Node3D
+var _pick: MeshInstance3D
+var _pickaxes: Dictionary
+var _equipped := ""
+var _swing_speed := 1.0
 var _tag := Label.new()
 var _ground: TriangleMesh
 var _goal := Vector2.INF
@@ -14,8 +18,9 @@ var _yaw := 0.0
 var _action := ""
 
 
-func setup(id: int, ground: TriangleMesh) -> void:
+func setup(id: int, ground: TriangleMesh, pickaxes: Dictionary) -> void:
 	_ground = ground
+	_pickaxes = pickaxes
 	add_child(_model)
 	_animation = _model.get_node("AnimationPlayer")
 	_animation.add_animation_library(&"console", preload("res://characters/console.tres"))
@@ -38,7 +43,13 @@ func update_pose(state: Dictionary) -> void:
 	if first:
 		_place(_goal)
 		rotation.y = _yaw
-	if _action == state.action:
+	var tool: String = state.get("equipped", "")
+	var changed := _equipped != tool
+	if changed:
+		_equipped = tool
+		Pickaxe.fit(_pick, tool)
+		_swing_speed = _pickaxes.lunar_pickaxe.seconds / _pickaxes[tool].seconds
+	if _action == state.action and not (changed and _action == "Mine"):
 		return
 	_action = state.action
 	_pick.visible = _action == "Mine"
@@ -46,7 +57,7 @@ func update_pose(state: Dictionary) -> void:
 		"Walk":
 			_animation.play(&"Walk", 0.10, 1.5 * _animation.get_animation(&"Walk").length)
 		"Mine":
-			_animation.play(&"Mine", 0.10)
+			_animation.play(&"Mine", 0.10, _swing_speed)
 		"Refine":
 			_animation.play(&"console/Refine", 0.16)
 		_:
@@ -59,7 +70,7 @@ func _process(delta: float) -> void:
 		_place(here.move_toward(_goal, delta * 3.1))
 	rotation.y = rotate_toward(rotation.y, _yaw, delta * deg_to_rad(900))
 	if _action == "Mine" and not _animation.is_playing():
-		_animation.play(&"Mine", 0.0)
+		_animation.play(&"Mine", 0.0, _swing_speed)
 	var camera := get_viewport().get_camera_3d()
 	var head := global_position + Vector3.UP * 2.05
 	_tag.visible = not camera.is_position_behind(head)

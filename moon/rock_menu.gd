@@ -7,6 +7,7 @@ signal refine_requested(point: Vector2, desk: int)
 signal examine_requested(point: Vector2, description: String)
 
 const Boulder := preload("res://moon/boulder.gd")
+const Workbench := preload("res://moon/workbench.gd")
 
 var _click: Vector2
 var _goal: Vector2
@@ -46,10 +47,10 @@ func open_desk(point: Vector2, goal: Vector2, desk: int) -> void:
 		_rock.availability_changed.disconnect(_refresh_mine)
 		_rock = null
 	$Rows/Mine.show()
-	$Rows/Mine.text = "Refine bars"
+	$Rows/Mine.text = "Craft pickaxe" if desk == Workbench.ID else "Refine bars"
 	$Rows/Mine.disabled = false
 	$Rows/Examine.show()
-	$Rows/Examine.text = "Examine furnace"
+	$Rows/Examine.text = "Examine workbench" if desk == Workbench.ID else "Examine furnace"
 	present(point)
 
 
@@ -73,6 +74,9 @@ func _mine() -> void:
 
 func _examine() -> void:
 	hide()
+	if _desk == Workbench.ID:
+		examine_requested.emit(_click, "A fabrication bench. Fit a new pickaxe head from refined bars.")
+		return
 	if _desk:
 		examine_requested.emit(_click, "An induction furnace. Two pieces of ore make one bar.")
 		return
