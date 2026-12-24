@@ -127,3 +127,10 @@ mouse_force_pass_scroll_events = false
 theme_override_styles/normal = SubResource("Plain")
 theme_override_styles/pressed = SubResource("Plain")
 theme_override_styles/hover = SubResource("Plain")
+
+[node name="DragPreview" type="Control" parent="."]
+visible = false
+layout_mode = 0
+offset_right = 46.0
+offset_bottom = 46.0
+mouse_filter = 2

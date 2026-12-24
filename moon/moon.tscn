@@ -11,6 +11,7 @@
 [ext_resource type="Script" path="res://moon/rock_menu.gd" id="9_menu"]
 [ext_resource type="Script" path="res://moon/mining_orbit.gd" id="10_orbit"]
 [ext_resource type="PackedScene" path="res://pack/space_pack.tscn" id="11_pack"]
+[ext_resource type="Script" path="res://moon/options_menu.gd" id="12_options"]
 
 [sub_resource type="ShaderMaterial" id="Material_stars"]
 shader = ExtResource("3_stars")
@@ -212,6 +213,47 @@ one_shot = true
 
 [node name="SpacePack" parent="." instance=ExtResource("11_pack")]
 
+[node name="OreMenu" type="PanelContainer" parent="."]
+visible = false
+custom_minimum_size = Vector2(156, 0)
+theme = SubResource("Theme_options")
+theme_override_styles/panel = SubResource("Style_options")
+script = ExtResource("12_options")
+
+[node name="Rows" type="VBoxContainer" parent="OreMenu"]
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="Heading" type="Label" parent="OreMenu/Rows"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.61, 0.83, 0.94, 1)
+theme_override_styles/normal = SubResource("Style_heading")
+text = "Lunar ore"
+
+[node name="Examine" type="Button" parent="OreMenu/Rows"]
+layout_mode = 2
+focus_mode = 0
+text = "Examine"
+alignment = 0
+
+[node name="Drop" type="Button" parent="OreMenu/Rows"]
+layout_mode = 2
+focus_mode = 0
+text = "Drop one"
+alignment = 0
+
+[node name="DropAll" type="Button" parent="OreMenu/Rows"]
+layout_mode = 2
+focus_mode = 0
+text = "Drop all"
+alignment = 0
+
+[node name="Cancel" type="Button" parent="OreMenu/Rows"]
+layout_mode = 2
+focus_mode = 0
+text = "Cancel"
+alignment = 0
+
 [node name="RockMenu" type="PanelContainer" parent="."]
 visible = false
 custom_minimum_size = Vector2(156, 0)
@@ -252,5 +294,7 @@ layout_mode = 2
 focus_mode = 0
 text = "Cancel"
 alignment = 0
+
+[node name="DroppedOre" type="Node3D" parent="."]
 
 [connection signal="timeout" from="InspectionText/Timer" to="InspectionText" method="hide"]

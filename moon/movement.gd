@@ -7,6 +7,8 @@ const ClickMarker := preload("res://moon/click_marker.gd")
 const MiningOrbit := preload("res://moon/mining_orbit.gd")
 const RockNavigation := preload("res://moon/rock_navigation.gd")
 const RockMenu := preload("res://moon/rock_menu.gd")
+const OrePile := preload("res://moon/ore_pile.gd")
+const OptionsMenu := preload("res://moon/options_menu.gd")
 const SpacePack := preload("res://pack/space_pack.gd")
 const SPEED := 3.0  # World units per second.
 const STRIDE_LENGTH := 2.0  # Two steps per loop, measured in world units.
@@ -27,6 +29,7 @@ var _click_mesh := TriangleMesh.new()
 var _interactive_faces: Dictionary[int, Boulder] = {}
 var _route := PackedVector2Array()
 var _mining_target: Boulder
+var _pickup_target: OrePile
 var _strike_pending := false
 
 @onready var _player: Node3D = $Colonist
@@ -37,6 +40,8 @@ var _strike_pending := false
 @onready var _rig: CameraRig = $CameraRig
 @onready var _marker: ClickMarker = $ClickMarker
 @onready var _menu: RockMenu = $RockMenu
+@onready var _drops: Node3D = $DroppedOre
+@onready var _ore_menu: OptionsMenu = $OreMenu
 @onready var _pack: SpacePack = $SpacePack
 @onready var _message: Label = $InspectionText
 @onready var _message_timer: Timer = $InspectionText/Timer
@@ -62,6 +67,11 @@ func _ready() -> void:
 	_menu.walk_requested.connect(_walk_to)
 	_menu.mine_requested.connect(_mine)
 	_menu.examine_requested.connect(_examine)
+	_pack.ore_options_requested.connect(_ore_menu.present)
+	_pack.ore_count_changed.connect(_refresh_ore_count)
+	$OreMenu/Rows/Examine.pressed.connect(_examine_ore)
+	$OreMenu/Rows/Drop.pressed.connect(_drop_ore.bind(false))
+	$OreMenu/Rows/DropAll.pressed.connect(_drop_ore.bind(true))
 	_animation.mixer_applied.connect(_update_strike)
 	_animation.animation_finished.connect(_finish_swing)
 	_pickaxe.hide()
@@ -88,6 +98,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	var hit := _pick(event.position)
+	if _drops.get_child_count() > 0:
+		var pile := _pick_ore(event.position, hit)
+		if pile:
+			_take_ore(event.position, pile)
+			get_viewport().set_input_as_handled()
+			return
 	if hit.is_empty():
 		return
 	var rock: Boulder = _interactive_faces.get(hit.face_index)
@@ -209,6 +225,87 @@ func _examine(point: Vector2, description: String) -> void:
 	_show_message(description)
 
 
+func _refresh_ore_count(amount: int) -> void:
+	$OreMenu/Rows/Heading.text = "Lunar ore × %d" % amount
+
+
+func _examine_ore() -> void:
+	_ore_menu.hide()
+	_show_message("Lunar ore × %d. Silver threads run through the blue crystals." % _pack.ore_count())
+
+
+func _drop_ore(whole_stack: bool) -> void:
+	_ore_menu.hide()
+	var amount := _pack.ore_count() if whole_stack else 1
+	# Aim just to the left of the boots in camera space. Try another side at a wall.
+	var start := Vector2(_player.position.x, _player.position.z)
+	var offset := Vector2(-0.78, 0.18).rotated(-_rig.rotation.y)
+	for turn in [0, 2, -1, 1]:
+		var goal := _navigation.slide(start, offset.rotated(turn * PI / 2.0)).clampf(-LIMIT, LIMIT)
+		if goal.distance_to(start) < 0.55:
+			continue
+		var ground := _ground.intersect_ray(Vector3(goal.x, 5.0, goal.y), Vector3.DOWN)
+		if ground.is_empty() or not _pack.remove_ore(amount):
+			return
+		_place_ore(ground.position, amount)
+		if amount == 1:
+			_show_message("You drop one piece of lunar ore.")
+		else:
+			_show_message("You drop %d pieces of lunar ore." % amount)
+		return
+	_show_message("There's no room to drop ore here.")
+
+
+func _place_ore(point: Vector3, amount: int) -> void:
+	for pile: OrePile in _drops.get_children():
+		if pile.position.distance_to(point) < 0.45:
+			pile.amount += amount
+			return
+	var pile := OrePile.new()
+	pile.position = point
+	pile.amount = amount
+	_drops.add_child(pile)
+
+
+func _pick_ore(point: Vector2, hit: Dictionary) -> OrePile:
+	# Stop at the first surface, or extend over the horizon for drops at the edge.
+	var camera := get_viewport().get_camera_3d()
+	var origin := to_local(camera.project_ray_origin(point))
+	var surface: Vector3 = hit.position if not hit.is_empty() else to_local(camera.project_position(point, camera.far))
+	var nearest: OrePile
+	var distance := INF
+	for pile: OrePile in _drops.get_children():
+		var center := pile.position + OrePile.CENTER
+		var closest := Geometry3D.get_closest_point_to_segment(center, origin, surface)
+		if closest.distance_to(center) < OrePile.RADIUS and origin.distance_to(center) < distance:
+			nearest = pile
+			distance = origin.distance_to(center)
+	return nearest
+
+
+func _take_ore(point: Vector2, pile: OrePile) -> void:
+	if not _pack.can_store_ore():
+		_show_message("Your Space Pack is full.")
+		return
+	_cancel_route()
+	_marker.flash(point, ClickMarker.Kind.INTERACT)
+	if _player.position.distance_to(pile.position) <= 1.25:
+		_collect(pile)
+		return
+	var start := Vector2(_player.position.x, _player.position.z)
+	_route = _navigation.path(start, Vector2(pile.position.x, pile.position.z))
+	if not _route.is_empty():
+		_pickup_target = pile
+
+
+func _collect(pile: OrePile) -> void:
+	if _pack.store_ore(pile.amount):
+		_show_message("You pick up lunar ore × %d." % pile.amount)
+		pile.free()
+	else:
+		_show_message("Your Space Pack is full.")
+
+
 func _show_message(text: String) -> void:
 	_message.text = text
 	_message.show()
@@ -226,6 +323,7 @@ func _cancel_route() -> void:
 	if _route.is_empty() and not _mining_target:
 		return
 	_route.clear()
+	_pickup_target = null
 	_marker.clear()
 	if _mining_target:
 		_stop_mining()
@@ -250,6 +348,9 @@ func _process(delta: float) -> void:
 	if moving:
 		_place_player(next_point)
 		_facing = atan2(motion.x, motion.y) + MODEL_YAW
+	if _pickup_target and _route.is_empty():
+		_collect(_pickup_target)
+		_pickup_target = null
 	var at_rock := _mining_target != null and _route.is_empty()
 	if at_rock:
 		var toward := _mining_target.position - _player.position

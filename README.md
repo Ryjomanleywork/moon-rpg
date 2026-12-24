@@ -4,6 +4,12 @@ A low-poly space RPG prototype in Godot 4.7.2.
 
 ![The first colonist in the lunar test scene](docs/colonist-on-moon.png)
 
+## Step 1.4.11 · Organize the Space Pack
+
+Drag a stack to a slot to move it. Drag across **Bay A** or **Bay B** to open that drawer and choose a slot. Release on the other tab to use its first empty slot. Press **Esc** or release outside the pack to cancel. Ore mined during a drag stays with the stack.
+
+Right-click or Control-click lunar ore to **Examine**, **Drop one**, or **Drop all**. The menu shows the current stack count, even while mining. Dropped ore appears as blue crystals by your boots. Nearby drops share a pile. Left-click a pile to collect it, walking over first if needed. Loose ore lasts for the current play session.
+
 ## Step 1.4.10 · Left-click mining
 
 Left-click the tall blue-gray ore rock to mine it. A red X flashes where you click. Clicking again leaves the current swing running. Clicking an empty vein shows a message without moving the colonist. Right-click still opens the options menu.
