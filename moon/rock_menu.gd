@@ -49,7 +49,7 @@ func open_desk(point: Vector2, goal: Vector2, desk: int) -> void:
 	$Rows/Mine.text = "Refine bars"
 	$Rows/Mine.disabled = false
 	$Rows/Examine.show()
-	$Rows/Examine.text = "Examine controls"
+	$Rows/Examine.text = "Examine furnace"
 	present(point)
 
 
@@ -74,7 +74,7 @@ func _mine() -> void:
 func _examine() -> void:
 	hide()
 	if _desk:
-		examine_requested.emit(_click, "Refinery controls. Feed two pieces of ore to cast a bar.")
+		examine_requested.emit(_click, "An induction furnace. Two pieces of ore make one bar.")
 		return
 	var text := "The vein is empty." if _rock.is_depleted() else _rock.description
 	examine_requested.emit(_click, text)

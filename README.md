@@ -6,14 +6,14 @@ A low-poly space RPG prototype in Godot 4.7.2.
 
 ## Step 1.5.1 · Refining
 
-Enter the refinery and click either blue control desk. Your pilot walks over to the controls. Choose a recipe to make one bar every two seconds until you run out of ore or pack space.
+Enter the refinery and click the glowing furnace opening or the **REFINE** sign. Your pilot walks to the loading edge. The ore tray on the left and the bar rollers on the right also work. Choose a recipe to make one bar every two seconds until you run out of ore or pack space.
 
 | Refining level | Ore per bar | Output | Refining XP |
 | --- | --- | --- | ---: |
 | 1 | 2 lunar ore | 1 lunar bar | 15 |
 | 2 | 2 meteoric iron | 1 meteoric iron bar | 25 |
 
-Refining has its own XP. Four lunar bars take you past the 50 XP needed for Level 2. Click **Stop** to change recipes. Walk away or press **Esc** to leave the controls. The server spends ore and saves the bar and XP together when each cycle finishes. Leaving partway through a cycle costs nothing. Refining stops when you disconnect.
+Refining has its own XP. Four lunar bars take you past the 50 XP needed for Level 2. Click **Stop** to change recipes. Walk away or press **Esc** to leave the furnace. The server spends ore and saves the bar and XP together when each cycle finishes. Leaving partway through a cycle costs nothing. Refining stops when you disconnect.
 
 ## Step 1.5 · Walk-in lunar refinery
 

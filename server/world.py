@@ -21,8 +21,8 @@ LUNAR = "lunar_ore"
 IRON = "meteoric_iron"
 LUNAR_BAR = "lunar_bar"
 IRON_BAR = "meteoric_iron_bar"
-# Standing positions at the two control desks on the shared refinery floor.
-DESKS = {1: (3.12, -15.13), 2: (7.08, -15.13)}
+# Left and right conveyors, plus the open charging port between them.
+DESKS = {1: (3.12, -15.13), 2: (7.08, -15.13), 3: (5.10, -15.13)}
 BAR_SECONDS = 2.0
 RECIPES = {
     LUNAR_BAR: dict(ore=LUNAR, cost=2, level=1, xp=15),

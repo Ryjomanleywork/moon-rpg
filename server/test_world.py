@@ -326,6 +326,16 @@ class WorldTests(unittest.TestCase):
         self.assertEqual((a.slots[0], a.refining_xp), (1, 15))
         self.assertEqual(a.writer.messages[-1]["reason"], "ore")
 
+    def test_central_furnace_requires_arrival(self):
+        self.a.add(2)
+        self.a.x, self.a.z = DESKS[1]
+        self.act(self.a, "refine", desk=3, product=LUNAR_BAR)
+        self.assertEqual(self.a.writer.messages[-1]["reason"], "distance")
+        self.a.x, self.a.z = 5.10, -15.13
+        self.act(self.a, "refine", desk=3, product=LUNAR_BAR)
+        self.advance(BAR_SECONDS)
+        self.assertEqual((self.a.refining_xp, self.a.items[self.a.primary]), (15, LUNAR_BAR))
+
     def test_simultaneous_refining_and_trading_dropped_bars(self):
         for i, pilot in enumerate([self.a, self.b], 1):
             pilot.x, pilot.z = DESKS[i]

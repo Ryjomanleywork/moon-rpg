@@ -23,6 +23,7 @@ const HALF_DEPTH := 5.0
 const DOOR := 1.8
 const WALL := 0.65
 const PLANT := Rect2(-2.85, -2.32, 5.7, 2.32)
+const MOUTH := 1.42
 
 
 # The beams on either side of the door lean in at the crown.
@@ -50,7 +51,7 @@ static func _grate(m: Metal, x: float, y: float, z: float, width: float, rows: i
 static func _window(m: Metal, x: float, y: float, z: float, width: float, panes := 3) -> void:
 	m.box(Vector3(x, y, z), Vector3(width + 0.19, 0.79, 0.16), INK)
 	m.box(Vector3(x, y, z + 0.06), Vector3(width, 0.56, 0.1), COPPER, 0, 0.6)
-	m.box(Vector3(x, y - 0.06, z + 0.083), Vector3(width, 0.34, 0.06), Color("ffcc79"), 0, 1.1)
+	m.box(Vector3(x, y - 0.06, z + 0.099), Vector3(width - 0.02, 0.34, 0.06), Color("ffcc79"), 0, 0.85)
 	for i in range(1, panes):
 		m.box(Vector3(x + width * (float(i) / panes - 0.5), y, z + 0.126), Vector3(0.08, 0.65, 0.07), IRON)
 	m.box(Vector3(x, y + 0.4, z + 0.06), Vector3(width + 0.32, 0.11, 0.32), STEEL, 0.09)
@@ -59,7 +60,7 @@ static func _window(m: Metal, x: float, y: float, z: float, width: float, panes 
 static func _stripe(m: Metal, x: float, z: float, count: int) -> void:
 	m.box(Vector3(x, DECK + 0.008, z), Vector3(count * 0.36 + 0.09, 0.012, 0.32), VOID)
 	for i in count:
-		var p := Vector3(x - count * 0.18 + i * 0.36, DECK + 0.016, z - 0.15)
+		var p := Vector3(x - count * 0.18 + i * 0.36, DECK + 0.024, z - 0.15)
 		var slope := Vector3(0.16, 0, 0.30)
 		var w := Vector3(0.19, 0, 0)
 		m.face([p, p + slope, p + slope + w, p + w], GOLD)
@@ -78,13 +79,14 @@ static func floor_plate() -> ArrayMesh:
 	# Recessed return grilles, deck paint and the marked threshold.
 	for s: int in [-1, 1]:
 		m.box(Vector3(s * 4.66, DECK, 0), Vector3(0.44, 0.01, 7.94), INK)
-		for i in 40:
-			m.box(Vector3(s * 4.66, DECK + 0.008, (i - 19.5) * 0.193), Vector3(0.39, 0.01, 0.082), STEEL)
+		for i in 26:
+			m.box(Vector3(s * 4.66, DECK + 0.012, (i - 12.5) * 0.30), Vector3(0.39, 0.01, 0.135), IRON)
 		m.box(Vector3(s * 1.53, DECK + 0.007, 2.67), Vector3(0.069, 0.009, 3.88), GOLD)
 		m.box(Vector3(s * 3.24, DECK + 0.007, -1.16), Vector3(0.079, 0.009, 3.21), GOLD)
 		_stripe(m, s * 2.39, 0.38, 4)
 		_stripe(m, s * 2.39, -2.71, 4)
-	m.box(Vector3(0, 0.028, 5.38), Vector3(3.68, 0.074, 1.64), IRON, 0.29)
+	# Leave a seam at the last deck panel instead of drawing both tops at y = DECK.
+	m.box(Vector3(0, 0.028, 5.405), Vector3(3.68, 0.074, 1.59), IRON, 0.29)
 	_stripe(m, 0, 5.05, 9)
 	for s: int in [-1, 1]:
 		m.box(Vector3(s * 1.47, DECK, 5.68), Vector3(0.12, 0.02, 0.84), ICE, 0, 0.7)
@@ -109,7 +111,7 @@ static func sill() -> ArrayMesh:
 			var gap := DOOR if side == 0 else 0.0
 			var x := s * (half + gap) / 2
 			m.box(Vector3(x, 0.18, z - 0.325), Vector3(half - gap, 0.62, 0.65), IRON, 0.08)
-			m.box(Vector3(x, 0.48, z - 0.325), Vector3(half - gap + 0.02, 0.095, 0.73), RIM, 0.05)
+			m.box(Vector3(x, 0.48, z - 0.325), Vector3(half - gap, 0.095, 0.73), RIM, 0.05)
 			m.box(Vector3(x, 0.18, z + 0.026), Vector3(half - gap - 0.08, 0.18, 0.065), INK)
 	return m.finish()
 
@@ -157,8 +159,10 @@ static func wall(side: int) -> ArrayMesh:
 					m.pipe(Vector3(px - width * 0.46, y, z - 0.78), Vector3(px + width * 0.46, y, z - 0.78),
 							0.118, COPPER if j == 0 else RIM)
 					m.box(Vector3(px, y, z - 0.78), Vector3(0.13, 0.32, 0.31), IRON)
-		for px in [half - 0.35, gap + 0.21]:
-			m.box(Vector3(s * px, 1.93, z - 0.32), Vector3(0.47, 2.89, 1.0), STEEL, 0.135)
+		for px in [half - 0.35, gap + 0.25]:
+			# Separate the beam caps from the wall top and adjacent corner cap.
+			var top := 3.45 if side % 2 == 0 else 3.41
+			m.box(Vector3(s * px, (top + 0.49) / 2, z - 0.32), Vector3(0.47, top - 0.49, 1.0), STEEL, 0.135)
 			m.box(Vector3(s * px, 1.84, z + 0.17), Vector3(0.25, 2.34, 0.10), RIM, 0.04)
 			m.box(Vector3(s * px, 0.88, z + 0.13), Vector3(0.52, 0.69, 0.31), IRON, 0.09)
 			m.box(Vector3(s * px, 2.99, z + 0.14), Vector3(0.5, 0.51, 0.24), IRON)
@@ -205,8 +209,8 @@ static func roof() -> ArrayMesh:
 	m.box(Vector3(0, 4.05, -0.46), Vector3(4.35, 0.48, 7.85), IRON, 0.4)
 	m.box(Vector3(0, 4.36, -0.5), Vector3(3.97, 0.16, 7.48), RIM, 0.31)
 	m.box(Vector3(0, 4.46, 1.03), Vector3(3.03, 0.09, 3.07), INK, 0.11)
-	for i in 9:
-		m.box(Vector3(0, 4.57, 0.31 * i - 0.21), Vector3(2.76, 0.19, 0.13), STEEL)
+	for i in 6:
+		m.box(Vector3(0, 4.57, 0.45 * i - 0.10), Vector3(2.76, 0.19, 0.23), STEEL)
 	_stack(m, -3.92, -1.93, 8.05, 0.83)
 	_stack(m, -1.31, -2.63, 9.55, 0.95)
 	_stack(m, 3.92, -1.93, 7.4, 0.83)
@@ -216,8 +220,8 @@ static func roof() -> ArrayMesh:
 static func _fan(m: Metal, x: float, z: float) -> void:
 	m.column(x, z, 4.19, 4.51, 1.19, INK, 1.08)
 	m.column(x, z, 4.51, 4.57, 1.04, RIM)
-	m.column(x, z, 4.57, 4.58, 0.96, VOID)
-	var center := Vector3(x, 4.59, z)
+	m.column(x, z, 4.57, 4.59, 0.96, VOID)
+	var center := Vector3(x, 4.62, z)
 	for i in 8:
 		var dir := Vector3.RIGHT.rotated(Vector3.UP, i * PI / 4)
 		var across := dir.cross(Vector3.UP)
@@ -251,7 +255,136 @@ static func _stack(m: Metal, x: float, z: float, height: float, r: float) -> voi
 		m.box(Vector3(x + s * r * 1.01, height - 0.22, z), Vector3(0.17, 0.15, 0.22), HEAT, 0.04, 1.6)
 
 
-# A common plinth keeps both control desks and the furnace on one footprint.
+# The mouth is raked back so the player can see into it from above.
+# Each loop runs counterclockwise from the lower left, in the plane of the rim.
+static func _lip(width: float, height: float, corner: float, depth: float) -> PackedVector3Array:
+	var points := PackedVector3Array()
+	for p: Vector2 in [Vector2(corner - width, -height), Vector2(width - corner, -height),
+			Vector2(width, corner - height), Vector2(width, height - corner),
+			Vector2(width - corner, height), Vector2(corner - width, height),
+			Vector2(-width, height - corner), Vector2(-width, corner - height)]:
+		points.append(Vector3(p.x, 1.62 + p.y * 0.8 - depth * 0.6, -0.88 - p.y * 0.6 - depth * 0.8))
+	return points
+
+
+static func _ring(m: Metal, outer: PackedVector3Array, inner: PackedVector3Array,
+		paint: Color, light := 0.0) -> void:
+	for i in outer.size():
+		m.face([outer[i-1], outer[i], inner[i], inner[i-1]], paint, light)
+
+
+static func _furnace(m: Metal) -> void:
+	var shell := _lip(MOUTH, 1.06, 0.34, 0.0)
+	var back := shell.duplicate()
+	for i in back.size():
+		back[i].z = -2.21
+	_ring(m, back, shell, IRON)
+	back.reverse()
+	m.face(back, IRON)
+	var edge := _lip(1.33, 0.98, 0.30, -0.055)
+	var bevel := _lip(1.20, 0.86, 0.25, -0.055)
+	var throat := _lip(1.11, 0.77, 0.22, 0.06)
+	var lining := _lip(1.06, 0.70, 0.20, 0.37)
+	var hearth := _lip(0.90, 0.53, 0.16, 0.72)
+	_ring(m, shell, edge, RIM)
+	_ring(m, edge, bevel, INK)
+	_ring(m, bevel, throat, Color("7e4231"), 0.12)
+	_ring(m, throat, lining, Color("59261c"), 0.4)
+	_ring(m, lining, hearth, Color("c6380e"), 0.90)
+	# Grade the refractory from deep red at the hood to gold at the melt.
+	var colors := PackedColorArray()
+	for p in hearth:
+		colors.append(Color("ffca4d").lerp(Color("9b200c"), inverse_lerp(0.81, 1.61, p.y)))
+	m.gradient_face(hearth, colors, 1.18)
+	# A shallow bed of partly molten rock sits in front of the refractory lining.
+	m.box(Vector3(0, 0.90, -0.95), Vector3(1.92, 0.09, 1.18), HEAT, 0.12, 1.25)
+	m.box(Vector3(0, 0.95, -0.96), Vector3(1.70, 0.05, 1.0), HOT, 0.16, 1.30)
+	for i in 9:
+		var h: float = [0.16, 0.35, 0.21, 0.11, 0.32, 0.17, 0.10, 0.25, 0.15][i]
+		var at := Vector3(-0.76 + i * 0.19, 0.96, -0.73 - 0.15 * (i % 3))
+		var tip := at + Vector3(-0.09 + 0.15 * (i % 2), h, -0.04)
+		var crust := Color("6d291e") if i % 3 == 0 else Color("b53b13")
+		m.pipe(at, tip, 0.185, crust, 0.095, 5, 0.60)
+		m.pipe(tip, tip + Vector3(0, 0.05, -0.04), 0.095, Color("471d16"), 0.054, 5, 0.35)
+	# Heat shield with the painted action on its inclined front.
+	m.box(Vector3(0, 2.50, -1.82), Vector3(2.72, 0.62, 0.86), INK, 0.15)
+	m.box(Vector3(0, 2.87, -1.86), Vector3(2.61, 0.17, 0.78), STEEL, 0.10)
+	var rise := Vector3(0, 0.52, -0.30)
+	var a := Vector3(-1.26, 2.38, -1.17)
+	var b := Vector3(1.26, 2.38, -1.17)
+	m.face([a, b, b + rise, a + rise], VOID)
+	var depth := Vector3.FORWARD * 0.40
+	m.face([a, a + rise, a + rise + depth, a + depth], IRON)
+	m.face([b, b + depth, b + rise + depth, b + rise], IRON)
+	for s: int in [-1, 1]:
+		var v := Vector3(s * 1.25, 2.38, -1.15)
+		var w := Vector3(-s * 0.19, 0, 0)
+		var stripe := PackedVector3Array([v, v + w, v + w + rise, v + rise])
+		if s > 0:
+			stripe.reverse()
+		m.face(stripe, ORANGE, 0.42)
+	m.box(Vector3(0, 2.34, -1.50), Vector3(2.63, 0.10, 0.79), OXIDE, 0.035)
+	m.box(Vector3(0, 2.92, -1.62), Vector3(2.77, 0.095, 0.50), ORANGE, 0.045)
+	# Heat exchanger on the back, visible from the service aisle.
+	m.box(Vector3(0, 1.51, -2.22), Vector3(1.88, 1.18, 0.10), INK, 0.05)
+	for i in 5:
+		m.box(Vector3(0, 1.09 + i * 0.21, -2.27), Vector3(1.64, 0.11, 0.09), STEEL)
+	# Lower front sill. A pair of chunky guard rails flank the hot loading edge.
+	m.box(Vector3(0, 0.68, -0.78), Vector3(2.58, 0.34, 1.40), IRON, 0.13)
+	m.box(Vector3(0, 0.88, -0.23), Vector3(2.13, 0.14, 0.38), INK, 0.055)
+	m.box(Vector3(0, 0.96, -0.22), Vector3(1.75, 0.065, 0.30), STEEL, 0.025)
+	for s: int in [-1, 1]:
+		m.box(Vector3(s * 1.12, 0.96, -0.34), Vector3(0.30, 0.49, 0.61), STEEL, 0.08)
+		m.box(Vector3(s * 1.12, 1.20, -0.33), Vector3(0.31, 0.11, 0.58), ORANGE, 0.05)
+
+
+static func _conveyor(m: Metal, s: int) -> void:
+	var x := 2.04 * s
+	var z := -0.76
+	m.box(Vector3(x, 0.84, -1.16), Vector3(1.13, 0.62, 1.87), IRON, 0.12)
+	_grate(m, x, 0.83, -0.20, 0.86, 2)
+	m.box(Vector3(x, 1.14, z), Vector3(1.30, 0.18, 1.26), INK, 0.06)
+	for i in 5:
+		var a := Vector3(x - 0.50 + i * 0.25, 1.23, z)
+		m.pipe(a + Vector3.FORWARD * 0.48, a + Vector3.BACK * 0.48, 0.104, STEEL, -1, 8)
+	for j: int in [-1, 1]:
+		m.box(Vector3(x, 1.25, z + j * 0.53), Vector3(1.28, 0.27, 0.14), OXIDE)
+		m.box(Vector3(x, 1.39, z + j * 0.53), Vector3(1.29, 0.07, 0.15), COPPER)
+	m.box(Vector3(x, 1.22, -0.14), Vector3(0.71, 0.08, 0.04), GOLD, 0, 0.68)
+	# Paired cooling lines wrap over the rear of each conveyor.
+	for j in 2:
+		var high := Vector3(x + s * 0.22, 1.84 + j * 0.51, -1.64 - 0.34 * j)
+		var bend := high + Vector3(s * 0.17, -0.19, 0)
+		m.pipe(high, high + Vector3(-s * 1.02, 0, 0), 0.158, COPPER)
+		m.pipe(high, bend, 0.16, COPPER)
+		m.pipe(bend, Vector3(bend.x, 0.51, bend.z), 0.158, COPPER)
+		m.pipe(high, high + Vector3(-s * 0.16, 0, 0), 0.20, STEEL)
+		m.pipe(bend, bend + Vector3.DOWN * 0.13, 0.20, STEEL)
+		m.pipe(high + Vector3(-s * 0.68, 0, 0), high + Vector3(-s * 0.90, 0, 0), 0.21, INK)
+
+
+static func _feedstock(m: Metal) -> void:
+	# The two sides of the furnace tell the recipe in silhouette.
+	for crystal: Vector3 in [Vector3(-2.29, 0.45, -0.87), Vector3(-1.92, 0.64, -0.82),
+			Vector3(-2.12, 0.30, -0.53), Vector3(-1.68, 0.26, -0.58)]:
+		var p := Vector3(crystal.x, 1.30, crystal.z)
+		var shoulder := p + Vector3(0.04, crystal.y * 0.66, 0)
+		var radius := crystal.y * 0.37
+		m.pipe(p, shoulder, radius * 0.73, Color("4c9ace"), radius, 5, 0.36)
+		m.pipe(shoulder, p + Vector3(0.13, crystal.y, 0), radius, Color("86cff2"), 0.045, 5, 0.46)
+	for i in 3:
+		var p := Vector3(2.04, 1.33, -0.76)
+		p += Vector3(0, 0.19, 0) if i == 2 else Vector3(0, 0, (i - 0.5) * 0.40)
+		var a := PackedVector3Array()
+		var b := PackedVector3Array()
+		for q: Vector2 in [Vector2(-1,-1), Vector2(1,-1), Vector2(1,1), Vector2(-1,1)]:
+			a.append(p + Vector3(0.43 * q.x, 0.0, 0.17 * q.y))
+			b.append(p + Vector3(0.36 * q.x, 0.19, 0.125 * q.y))
+		_ring(m, b, a, Color("85a4bb"), 0.28)
+		b.reverse()
+		m.face(b, Color("b8d4e8"), 0.26)
+
+
 static func machinery(upper: bool) -> ArrayMesh:
 	var m := Metal.new()
 	var z := PLANT.get_center().y
@@ -259,37 +392,13 @@ static func machinery(upper: bool) -> ArrayMesh:
 		m.box(Vector3(0, 0.23, z), Vector3(5.7, 0.33, 2.32), INK, 0.24)
 		m.box(Vector3(0, 0.44, z), Vector3(5.57, 0.12, 2.18), STEEL, 0.19)
 		m.box(Vector3(0, 0.52, z), Vector3(5.39, 0.082, 2.03), IRON, 0.21)
-		m.column(0, z, 0.55, 0.69, 1.05, INK)
-		m.column(0, z, 0.69, 0.72, 0.91, HEAT, -1, 1.2)
-		m.column(0, z, 0.72, 0.75, 0.67, HOT, -1, 1.6)
-		return m.finish()
-	m.column(0, z, 0.55, 0.91, 1.13, STEEL, 1.01)
-	m.column(0, z, 0.91, 1.07, 1.10, INK)
-	m.column(0, z, 1.07, 1.7, 0.93, HEAT, 0.97, 1.45)
-	m.column(0, z, 1.11, 1.36, 0.96, HOT, 0.97, 1.55)
-	for i in 8:
-		var radial := Vector3.RIGHT.rotated(Vector3.UP, i * PI / 4)
-		var p := Vector3(0, 1.0, z) + radial * 0.97
-		m.pipe(p, p + Vector3.UP * 0.76, 0.118, IRON)
-	m.column(0, z, 1.69, 1.84, 1.13, INK)
-	m.column(0, z, 1.84, 2.21, 1.09, ORANGE, 0.88)
-	m.column(0, z, 2.21, 2.34, 0.93, STEEL)
-	m.column(0, z, 2.34, 2.37, 0.80, INK)
-	m.column(0, z, 2.37, 2.38, 0.66, HEAT, -1, 1.15)
-	m.column(0, z, 2.38, 2.39, 0.48, HOT, -1, 1.75)
-	for s: int in [-1, 1]:
-		var x := 1.98 * s
-		m.box(Vector3(x, 0.93, z + 0.49), Vector3(1.21, 0.82, 0.78), STEEL, 0.11)
-		m.box(Vector3(x, 1.04, z + 0.48), Vector3(1.31, 0.15, 0.85), ORANGE, 0.065)
-		m.box(Vector3(x, 1.42, z + 0.48), Vector3(1.43, 0.22, 0.9), INK, 0.12)
-		# Recessed cyan instrument panel with amber indicators.
-		m.box(Vector3(x, 1.54, z + 0.37), Vector3(1.08, 0.04, 0.33), Color("226576"), 0.03, 0.5)
-		for i in 4:
-			m.box(Vector3(x - 0.38 + 0.24 * i, 1.57, z + 0.36), Vector3(0.17, 0.028, 0.15), ICE, 0, 1.4)
-			m.box(Vector3(x - 0.36 + 0.24 * i, 1.55, z + 0.73), Vector3(0.15, 0.05, 0.09), GOLD, 0, 0.7)
-		_grate(m, x, 0.77, z + 0.85, 0.94, 2)
-		m.column(x, z - 0.45, 0.55, 1.93, 0.46, OXIDE)
-		m.column(x, z - 0.45, 1.93, 2.13, 0.49, RIM, 0.32)
-		m.pipe(Vector3(x, 1.78, z - 0.45), Vector3(0.6 * s, 1.78, z - 0.45), 0.195, COPPER)
-		m.column(x, z - 0.45, 1.22, 1.44, 0.48, GOLD)
+		# Keep a hot target visible when the camera cuts the furnace away.
+		m.box(Vector3(0, 0.60, z), Vector3(2.18, 0.12, 1.84), INK, 0.25)
+		m.box(Vector3(0, 0.66, z), Vector3(1.86, 0.07, 1.52), HEAT, 0.22, 1.25)
+		m.box(Vector3(0, 0.70, z), Vector3(1.46, 0.06, 1.12), HOT, 0.18, 1.45)
+	else:
+		_furnace(m)
+		_conveyor(m, -1)
+		_conveyor(m, 1)
+		_feedstock(m)
 	return m.finish()

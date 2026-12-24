@@ -10,7 +10,13 @@ const D := Model.HALF_DEPTH
 const DOOR := Model.DOOR
 const T := Model.WALL
 const BOUNDS := Rect2(-W, -D, 2 * W, 2 * D)
-const SHELL := AABB(Vector3(-W, 0, -D), Vector3(2 * W, 3.85, 2 * D))
+# Solid envelopes keep a line of sight through gaps in the pipes from
+# repeatedly bringing the whole structure back during an orbit.
+const SHELL := AABB(Vector3(-W, 0, -D), Vector3(2 * W, 4.68, 2 * D))
+const CANOPY := AABB(Vector3(-2.88, 2.22, 5.0), Vector3(5.76, 1.65, 0.9))
+const EXHAUST := AABB(Vector3(-5.13, 4.19, -4.0), Vector3(10.26, 5.55, 3.28))
+const CLEARANCE := 0.30
+const RETURN_MARGIN := 0.28
 const ENTRY := Vector3(0, Model.DECK, D - 2.0)
 const EXIT := Vector3(0, 0, D + 2.0)
 
@@ -32,19 +38,25 @@ func _ready() -> void:
 	for side in 4:
 		_walls.append(_section(["Front", "East", "Back", "West"][side], Model.wall(side)))
 	_roof = _section("Roof", Model.roof())
+	_sign(_roof, "REFINERY", Vector3(0, 3.25, 5.80), 0.012)
+	_sign(_plant, "REFINE", Vector3(0, 2.66, -1.28), 0.0068, -30.0)
+	_lamp(_roof, Vector3(0, 2.07, 5.36), Color("9bddff"), 3.35, 1.5)
+	_lamp(self, Vector3(0, 1.54, 0.1), Color("ff7726"), 3.7, 3.8)
+
+
+func _sign(parent: Node3D, caption: String, at: Vector3, scale_per_pixel: float, tilt := 0.0) -> void:
 	var sign := Label3D.new()
 	sign.name = "Sign"
-	sign.text = "REFINERY"
+	sign.text = caption
 	sign.font = FONT
 	sign.font_size = 96
-	sign.pixel_size = 0.012
-	sign.position = Vector3(0, 3.25, 5.80)
+	sign.pixel_size = scale_per_pixel
+	sign.position = at
+	sign.rotation_degrees.x = tilt
 	sign.outline_size = 0
 	sign.modulate = Color("ffdf9a")
 	sign.shaded = false
-	_roof.add_child(sign)
-	_lamp(_roof, Vector3(0, 2.07, 5.36), Color("9bddff"), 3.35, 1.5)
-	_lamp(self, Vector3(0, 1.53, 0.16), Color("ff6d20"), 3.55, 2.9)
+	parent.add_child(sign)
 
 
 func _lamp(parent: Node3D, at: Vector3, tint: Color, radius: float, energy: float) -> void:
@@ -95,29 +107,34 @@ func update_view(pilot: Vector3, camera: Vector3) -> void:
 	_inside = BOUNDS.has_point(p) or (absf(p.x) < DOOR and feet.z >= D
 			and feet.z < D + (1.04 if _inside else 0.52))
 	var target := feet + Vector3.UP * 0.42
-	# A high orbit can clear the walls but still pass through an exhaust stack.
-	var cut := _inside or SHELL.grow(0.25).intersects_segment(target, eye) != null
-	_roof.visible = not (cut or _blocks(_roof, feet, eye) or _blocks(_walls[0], feet, eye))
+	var margin := CLEARANCE if _roof.visible else CLEARANCE + RETURN_MARGIN
+	# Leave the roof up when walking alongside the building looking inward.
+	var shell_pad := clampf(maxf(absf(p.x) - W, absf(p.y) - D) - 0.02, CLEARANCE, margin)
+	_roof.visible = not (_inside or SHELL.grow(shell_pad).intersects_segment(target, eye) != null
+			or CANOPY.grow(margin).intersects_segment(target, eye) != null
+			or EXHAUST.grow(margin).intersects_segment(target, eye) != null)
 	for i in 4:
 		var out := Vector3.BACK.rotated(Vector3.UP, i * PI / 2)
 		# Include wall liners and pipes when the camera is close to the pilot.
 		var inner := (D if i % 2 == 0 else W) - T - 0.3
-		_walls[i].visible = _roof.visible or (out.dot(eye) < inner and out.dot(feet) < inner)
-	_plant.visible = _roof.visible or not _blocks(_plant, feet, eye)
-
-
-func _blocks(part: MeshInstance3D, feet: Vector3, eye: Vector3) -> bool:
-	if part.get_aabb().grow(0.35).intersects_segment(feet + Vector3.UP * 0.4, eye) == null:
-		return false
-	var across := (eye - feet).cross(Vector3.UP).normalized() * 0.24
-	for offset: Vector3 in [Vector3.ZERO, across, -across]:
-		if _surfaces[part].intersect_segment(eye, feet + Vector3.UP * 0.42 + offset):
-			return true
-	return not _surfaces[part].intersect_segment(eye, feet + Vector3.UP * 1.7).is_empty()
+		if _roof.visible:
+			_walls[i].show()
+		elif _inside:
+			if not _walls[i].visible:
+				inner -= RETURN_MARGIN
+			_walls[i].visible = out.dot(eye) < inner and out.dot(feet) < inner
+		else:
+			# Outside, only cut walls actually between the camera and pilot.
+			var clearance := CLEARANCE if _walls[i].visible else CLEARANCE + RETURN_MARGIN
+			_walls[i].visible = _walls[i].get_aabb().grow(clearance).intersects_segment(target, eye) == null
+	# Do not grow this beyond the standing distance at the loading lip (0.42).
+	var pad := 0.21 if _plant.visible else 0.34
+	_plant.visible = _roof.visible or _plant.get_aabb().grow(pad).intersects_segment(target, eye) == null
 
 
 func desk_position(desk: int) -> Vector2:
-	return Vector2(position.x + (-1.98 if desk == 1 else 1.98), position.z + 0.42)
+	var offset := -1.98 if desk == 1 else (1.98 if desk == 2 else 0.0)
+	return Vector2(position.x + offset, position.z + 0.42)
 
 
 func pick(origin: Vector3, ray: Vector3, world_hit: Dictionary) -> Dictionary:
@@ -133,8 +150,9 @@ func pick(origin: Vector3, ray: Vector3, world_hit: Dictionary) -> Dictionary:
 		if origin.distance_squared_to(point) < nearest:
 			nearest = origin.distance_squared_to(point)
 			best = {"position": point, "face_index": -1}
-			if _inside and part in [_plant, _base]:
-				best["desk"] = 1 if point.x < position.x else 2
+			if not _roof.visible and part in [_plant, _base]:
+				var x := point.x - position.x
+				best["desk"] = 3 if absf(x) <= Model.MOUTH else (1 if x < 0 else 2)
 	if best:
 		# The lit apron is a generous target in either direction.
 		var p: Vector3 = best.position - position

@@ -85,6 +85,24 @@ func _run() -> void:
 	_moon._rig.rotation.y = PI
 	_moon._process(0.016)
 	_check(building._roof.visible, "Restore the exterior when the camera clears the building.")
+
+	# Crossing a cutaway boundary and then nudging back must not flash the wall.
+	var feet := building.position + Vector3(0, 0.05, 3)
+	for x in [5.0, 5.38, 5.33, 5.37, 5.34, 4.8]:
+		building.update_view(feet, building.position + Vector3(x, 7, 11))
+		_check(building._walls[1].visible == (x <= 5.0), "Keep the side wall down until the view clears.")
+	# A low, continuous sweep past the corner used to flip a side wall twice in four degrees.
+	feet = building.position + Vector3(1, 0.05, 9)
+	var last_change := {}
+	for yaw in range(110, 251):
+		var arm := Vector3.BACK.rotated(Vector3.RIGHT, deg_to_rad(-35)).rotated(Vector3.UP, deg_to_rad(yaw))
+		var walls := [building._roof, building._walls[1], building._walls[3]]
+		var before := walls.map(func(wall): return wall.visible)
+		building.update_view(feet, feet + arm * 7.5)
+		for i in walls.size():
+			if before[i] != walls[i].visible:
+				_check(yaw - last_change.get(i, 0) > 5, "No short flashes during orbit.")
+				last_change[i] = yaw
 	quit(_failures)
 
 

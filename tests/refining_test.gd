@@ -45,25 +45,35 @@ func _run() -> void:
 	var cargo := moon._pack.cargo
 	await process_frame
 
-	for desk in [1, 2]:
+	# The fire, its sign and the entire ledge all lead straight to the middle.
+	var camera := root.get_camera_3d()
+	for yaw in [-42, 0, 42]:
+		moon._rig.rotation_degrees.y = yaw
+		moon._process(1.0 / 60)
+		for target: Vector3 in [Vector3(0, 1.23, -1.36), Vector3(0, 2.66, -1.28), Vector3(0, 0.96, -0.22)]:
+			var pixel := camera.unproject_position(moon._refinery.position + target)
+			_check(moon._pick(pixel).get("desk") == 3, "The furnace itself opens refining.")
+	moon._rig.rotation_degrees.y = 0
+	moon._process(1.0 / 60)
+	for desk in [1, 2, 3]:
 		var stand := moon._refinery.desk_position(desk)
-		var point := root.get_camera_3d().unproject_position(Vector3(stand.x, 1.5, -16.1))
+		var point := camera.unproject_position(Vector3(stand.x, 1.5, -16.1))
 		_click(point)
-		_check(moon._desk == desk and not panel.visible, "Approach the selected console first.")
+		_check(moon._desk == desk and not panel.visible, "Approach the selected part of the furnace first.")
 		_check(moon._marker._color == Moon.ClickMarker.INTERACT_COLOR, "Red click on the controls.")
 		for frame in 120:
 			moon._process(1.0 / 60)
 		_check(panel.visible and moon._refining_hud.visible, "Show recipes after arrival.")
 		_check(panel._buttons["meteoric_iron_bar"].disabled, "Mining level cannot unlock refining.")
-		if desk == 1:
+		if desk != 3:
 			_click(panel._close.get_global_rect().get_center())
 			_check(not panel.visible and not moon._desk, "Close without consuming items.")
 			moon._restore_position(start)
 
 	_click(panel._buttons["lunar_bar"].get_global_rect().get_center())
-	_check(session.sent.back() == {"type": "refine", "desk": 2, "product": "lunar_bar"}, "Request recipe.")
+	_check(session.sent.back() == {"type": "refine", "desk": 3, "product": "lunar_bar"}, "Request recipe.")
 	moon._on_message({"type": "refining", "product": "lunar_bar"})
-	_check(moon._animation.current_animation == "console/Refine", "Work the console.")
+	_check(moon._animation.current_animation == "console/Refine", "Work the furnace.")
 	panel._process(5.0)
 	_check(cargo.count(Cargo.LUNAR_ORE) == 10 and moon._refining_hud.xp == 45, "The gauge cannot award bars.")
 	var bar := _inventory(8, 1)

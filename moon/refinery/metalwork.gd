@@ -28,6 +28,16 @@ func face(points: PackedVector3Array, paint: Color, light := 0.0) -> void:
 		_mesh.add_vertex(points[i - 1])
 
 
+func gradient_face(points: PackedVector3Array, colors: PackedColorArray, light: float) -> void:
+	points = Transform3D(basis, Vector3.ZERO) * points
+	_mesh.set_normal((points[1] - points[0]).cross(points[2] - points[0]).normalized())
+	_mesh.set_uv(Vector2(light, 0))
+	for i in range(2, points.size()):
+		for index in [0, i, i - 1]:
+			_mesh.set_color(colors[index])
+			_mesh.add_vertex(points[index])
+
+
 func _join(bottom: PackedVector3Array, top: PackedVector3Array, paint: Color, light: float) -> void:
 	for i in bottom.size():
 		face([bottom[i - 1], top[i - 1], top[i], bottom[i]], paint, light)

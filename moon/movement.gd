@@ -216,7 +216,7 @@ func _on_message(data: Dictionary) -> void:
 					"level": _show_message("Meteoric iron requires Refining level 2.")
 					_:
 						_cancel_route()
-						_show_message("Return to the refinery controls.")
+						_show_message("Return to the furnace.")
 		"strike":
 			var before := _mining_hud.level
 			_mining_hud.award(data.mining)
