@@ -296,41 +296,21 @@ static func _furnace(m: Metal) -> void:
 	for p in hearth:
 		colors.append(Color("ffca4d").lerp(Color("9b200c"), inverse_lerp(0.81, 1.61, p.y)))
 	m.gradient_face(hearth, colors, 1.18)
-	# A shallow bed of partly molten rock sits in front of the refractory lining.
+	# A shallow molten bath draws the eye to the loading edge.
 	m.box(Vector3(0, 0.90, -0.95), Vector3(1.92, 0.09, 1.18), HEAT, 0.12, 1.25)
 	m.box(Vector3(0, 0.95, -0.96), Vector3(1.70, 0.05, 1.0), HOT, 0.16, 1.30)
-	for i in 9:
-		var h: float = [0.16, 0.35, 0.21, 0.11, 0.32, 0.17, 0.10, 0.25, 0.15][i]
-		var at := Vector3(-0.76 + i * 0.19, 0.96, -0.73 - 0.15 * (i % 3))
-		var tip := at + Vector3(-0.09 + 0.15 * (i % 2), h, -0.04)
-		var crust := Color("6d291e") if i % 3 == 0 else Color("b53b13")
-		m.pipe(at, tip, 0.185, crust, 0.095, 5, 0.60)
-		m.pipe(tip, tip + Vector3(0, 0.05, -0.04), 0.095, Color("471d16"), 0.054, 5, 0.35)
-	# Heat shield with the painted action on its inclined front.
-	m.box(Vector3(0, 2.50, -1.82), Vector3(2.72, 0.62, 0.86), INK, 0.15)
-	m.box(Vector3(0, 2.87, -1.86), Vector3(2.61, 0.17, 0.78), STEEL, 0.10)
-	var rise := Vector3(0, 0.52, -0.30)
-	var a := Vector3(-1.26, 2.38, -1.17)
-	var b := Vector3(1.26, 2.38, -1.17)
-	m.face([a, b, b + rise, a + rise], VOID)
-	var depth := Vector3.FORWARD * 0.40
-	m.face([a, a + rise, a + rise + depth, a + depth], IRON)
-	m.face([b, b + depth, b + rise + depth, b + rise], IRON)
-	for s: int in [-1, 1]:
-		var v := Vector3(s * 1.25, 2.38, -1.15)
-		var w := Vector3(-s * 0.19, 0, 0)
-		var stripe := PackedVector3Array([v, v + w, v + w + rise, v + rise])
-		if s > 0:
-			stripe.reverse()
-		m.face(stripe, ORANGE, 0.42)
-	m.box(Vector3(0, 2.34, -1.50), Vector3(2.63, 0.10, 0.79), OXIDE, 0.035)
-	m.box(Vector3(0, 2.92, -1.62), Vector3(2.77, 0.095, 0.50), ORANGE, 0.045)
+	# A low, vented hood follows the rear edge of the furnace.
+	m.box(Vector3(0, 2.39, -1.76), Vector3(2.83, 0.20, 0.99), INK, 0.13)
+	m.box(Vector3(0, 2.49, -1.74), Vector3(2.71, 0.10, 0.96), STEEL, 0.10)
+	m.box(Vector3(0, 2.56, -1.78), Vector3(2.14, 0.11, 0.62), IRON, 0.09)
+	for i in 6:
+		m.box(Vector3((i - 2.5) * 0.32, 2.61, -1.78), Vector3(0.19, 0.042, 0.43), INK, 0.035)
 	# Heat exchanger on the back, visible from the service aisle.
 	m.box(Vector3(0, 1.51, -2.22), Vector3(1.88, 1.18, 0.10), INK, 0.05)
 	for i in 5:
 		m.box(Vector3(0, 1.09 + i * 0.21, -2.27), Vector3(1.64, 0.11, 0.09), STEEL)
 	# Lower front sill. A pair of chunky guard rails flank the hot loading edge.
-	m.box(Vector3(0, 0.68, -0.78), Vector3(2.58, 0.34, 1.40), IRON, 0.13)
+	m.box(Vector3(0, 0.68, -1.13), Vector3(2.58, 0.34, 2.10), IRON, 0.13)
 	m.box(Vector3(0, 0.88, -0.23), Vector3(2.13, 0.14, 0.38), INK, 0.055)
 	m.box(Vector3(0, 0.96, -0.22), Vector3(1.75, 0.065, 0.30), STEEL, 0.025)
 	for s: int in [-1, 1]:
@@ -363,42 +343,13 @@ static func _conveyor(m: Metal, s: int) -> void:
 		m.pipe(high + Vector3(-s * 0.68, 0, 0), high + Vector3(-s * 0.90, 0, 0), 0.21, INK)
 
 
-static func _feedstock(m: Metal) -> void:
-	# The two sides of the furnace tell the recipe in silhouette.
-	for crystal: Vector3 in [Vector3(-2.29, 0.45, -0.87), Vector3(-1.92, 0.64, -0.82),
-			Vector3(-2.12, 0.30, -0.53), Vector3(-1.68, 0.26, -0.58)]:
-		var p := Vector3(crystal.x, 1.30, crystal.z)
-		var shoulder := p + Vector3(0.04, crystal.y * 0.66, 0)
-		var radius := crystal.y * 0.37
-		m.pipe(p, shoulder, radius * 0.73, Color("4c9ace"), radius, 5, 0.36)
-		m.pipe(shoulder, p + Vector3(0.13, crystal.y, 0), radius, Color("86cff2"), 0.045, 5, 0.46)
-	for i in 3:
-		var p := Vector3(2.04, 1.33, -0.76)
-		p += Vector3(0, 0.19, 0) if i == 2 else Vector3(0, 0, (i - 0.5) * 0.40)
-		var a := PackedVector3Array()
-		var b := PackedVector3Array()
-		for q: Vector2 in [Vector2(-1,-1), Vector2(1,-1), Vector2(1,1), Vector2(-1,1)]:
-			a.append(p + Vector3(0.43 * q.x, 0.0, 0.17 * q.y))
-			b.append(p + Vector3(0.36 * q.x, 0.19, 0.125 * q.y))
-		_ring(m, b, a, Color("85a4bb"), 0.28)
-		b.reverse()
-		m.face(b, Color("b8d4e8"), 0.26)
-
-
-static func machinery(upper: bool) -> ArrayMesh:
+static func machinery() -> ArrayMesh:
 	var m := Metal.new()
 	var z := PLANT.get_center().y
-	if not upper:
-		m.box(Vector3(0, 0.23, z), Vector3(5.7, 0.33, 2.32), INK, 0.24)
-		m.box(Vector3(0, 0.44, z), Vector3(5.57, 0.12, 2.18), STEEL, 0.19)
-		m.box(Vector3(0, 0.52, z), Vector3(5.39, 0.082, 2.03), IRON, 0.21)
-		# Keep a hot target visible when the camera cuts the furnace away.
-		m.box(Vector3(0, 0.60, z), Vector3(2.18, 0.12, 1.84), INK, 0.25)
-		m.box(Vector3(0, 0.66, z), Vector3(1.86, 0.07, 1.52), HEAT, 0.22, 1.25)
-		m.box(Vector3(0, 0.70, z), Vector3(1.46, 0.06, 1.12), HOT, 0.18, 1.45)
-	else:
-		_furnace(m)
-		_conveyor(m, -1)
-		_conveyor(m, 1)
-		_feedstock(m)
+	m.box(Vector3(0, 0.23, z), Vector3(5.7, 0.33, 2.32), INK, 0.24)
+	m.box(Vector3(0, 0.44, z), Vector3(5.57, 0.12, 2.18), STEEL, 0.19)
+	m.box(Vector3(0, 0.52, z), Vector3(5.39, 0.082, 2.03), IRON, 0.21)
+	_furnace(m)
+	_conveyor(m, -1)
+	_conveyor(m, 1)
 	return m.finish()

@@ -23,7 +23,6 @@ const EXIT := Vector3(0, 0, D + 2.0)
 var _metal := ShaderMaterial.new()
 var _roof: MeshInstance3D
 var _walls: Array[MeshInstance3D] = []
-var _base: MeshInstance3D
 var _plant: MeshInstance3D
 var _surfaces: Dictionary[MeshInstance3D, TriangleMesh] = {}
 var _inside := false
@@ -33,39 +32,59 @@ func _ready() -> void:
 	_metal.shader = preload("res://moon/refinery/metal.gdshader")
 	_section("Floor", Model.floor_plate(), false)
 	_section("Footing", Model.sill())
-	_base = _section("KilnBase", Model.machinery(false))
-	_plant = _section("Kiln", Model.machinery(true))
+	# The entire furnace stays solid. Only the building shell cuts away.
+	_plant = _section("Kiln", Model.machinery())
 	for side in 4:
-		_walls.append(_section(["Front", "East", "Back", "West"][side], Model.wall(side)))
-	_roof = _section("Roof", Model.roof())
-	_sign(_roof, "REFINERY", Vector3(0, 3.25, 5.80), 0.012)
-	_sign(_plant, "REFINE", Vector3(0, 2.66, -1.28), 0.0068, -30.0)
-	_lamp(_roof, Vector3(0, 2.07, 5.36), Color("9bddff"), 3.35, 1.5)
-	_lamp(self, Vector3(0, 1.54, 0.1), Color("ff7726"), 3.7, 3.8)
+		_walls.append(_shell_section(["Front", "East", "Back", "West"][side], Model.wall(side)))
+	_roof = _shell_section("Roof", Model.roof())
+	_entrance_sign()
+	_lamp(Vector3(0, 2.07, 5.36), Color("9bddff"), 3.35, 1.5)
+	_lamp(Vector3(0, 1.54, 0.1), Color("ff7726"), 3.7, 3.8)
+	# Keep the loading area legible under the fixed roof shadow.
+	var work_light := SpotLight3D.new()
+	work_light.position = Vector3(0, 3.25, 1.9)
+	work_light.rotation_degrees.x = -90
+	work_light.light_color = Color("d6e5ff")
+	work_light.light_energy = 4.0
+	work_light.spot_angle = 70.0
+	work_light.spot_range = 6.0
+	add_child(work_light)
 
 
-func _sign(parent: Node3D, caption: String, at: Vector3, scale_per_pixel: float, tilt := 0.0) -> void:
+func _entrance_sign() -> void:
 	var sign := Label3D.new()
 	sign.name = "Sign"
-	sign.text = caption
+	sign.text = "REFINERY"
 	sign.font = FONT
 	sign.font_size = 96
-	sign.pixel_size = scale_per_pixel
-	sign.position = at
-	sign.rotation_degrees.x = tilt
+	sign.pixel_size = 0.012
+	sign.position = Vector3(0, 3.25, 5.80)
 	sign.outline_size = 0
 	sign.modulate = Color("ffdf9a")
 	sign.shaded = false
-	parent.add_child(sign)
+	_roof.add_child(sign)
 
 
-func _lamp(parent: Node3D, at: Vector3, tint: Color, radius: float, energy: float) -> void:
+func _lamp(at: Vector3, tint: Color, radius: float, energy: float) -> void:
 	var light := OmniLight3D.new()
 	light.position = at
 	light.omni_range = radius
 	light.light_energy = energy
 	light.light_color = tint
-	parent.add_child(light)
+	add_child(light)
+
+
+func _shell_section(title: String, mesh: ArrayMesh) -> MeshInstance3D:
+	# Cutaways must not switch sunlight on and off across the floor. Share the
+	# same mesh between the removable surface and a permanent shadow caster.
+	var part := _section(title, mesh)
+	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var shadow := MeshInstance3D.new()
+	shadow.name = title + "Shadow"
+	shadow.mesh = mesh
+	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	add_child(shadow)
+	return part
 
 
 func _section(title: String, mesh: ArrayMesh, pickable := true) -> MeshInstance3D:
@@ -127,9 +146,6 @@ func update_view(pilot: Vector3, camera: Vector3) -> void:
 			# Outside, only cut walls actually between the camera and pilot.
 			var clearance := CLEARANCE if _walls[i].visible else CLEARANCE + RETURN_MARGIN
 			_walls[i].visible = _walls[i].get_aabb().grow(clearance).intersects_segment(target, eye) == null
-	# Do not grow this beyond the standing distance at the loading lip (0.42).
-	var pad := 0.21 if _plant.visible else 0.34
-	_plant.visible = _roof.visible or _plant.get_aabb().grow(pad).intersects_segment(target, eye) == null
 
 
 func desk_position(desk: int) -> Vector2:
@@ -150,7 +166,7 @@ func pick(origin: Vector3, ray: Vector3, world_hit: Dictionary) -> Dictionary:
 		if origin.distance_squared_to(point) < nearest:
 			nearest = origin.distance_squared_to(point)
 			best = {"position": point, "face_index": -1}
-			if not _roof.visible and part in [_plant, _base]:
+			if not _roof.visible and part == _plant:
 				var x := point.x - position.x
 				best["desk"] = 3 if absf(x) <= Model.MOUTH else (1 if x < 0 else 2)
 	if best:

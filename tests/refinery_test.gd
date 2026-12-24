@@ -21,6 +21,13 @@ func _run() -> void:
 	var nav := _moon._navigation
 	var camera := _moon._rig.camera
 	await process_frame
+	_restore(center + Vector2.DOWN * 3)
+	for part in [building._roof, building._walls[0]]:
+		var caster := building.get_node(str(part.name) + "Shadow") as MeshInstance3D
+		_check(not part.visible and caster.is_visible_in_tree() and caster.mesh == part.mesh,
+				"Cutting away the shell keeps its shadow in place.")
+		_check(caster.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+				and not building._surfaces.has(caster), "Hidden walls cannot block clicks.")
 	# Both a sign click and a click into the open passage should work from the mine.
 	for height in [3.2, 1.1, 0.1]:
 		_restore(Vector2(3.08, -3.82))
@@ -85,6 +92,18 @@ func _run() -> void:
 	_moon._rig.rotation.y = PI
 	_moon._process(0.016)
 	_check(building._roof.visible, "Restore the exterior when the camera clears the building.")
+
+	# Orbit low enough to put the whole furnace between the camera and the pilot.
+	for z in [0.42, -3.05]:
+		var pilot := building.position + Vector3(0, Model.DECK, z)
+		for yaw in range(0, 360, 5):
+			var eye := pilot + Vector3(0, 6.5, 14).rotated(Vector3.UP, deg_to_rad(yaw))
+			building.update_view(pilot, eye)
+			if not building._plant.is_visible_in_tree():
+				_check(false, "The furnace must stay visible even when it obscures the pilot.")
+				break
+			var ray := eye.direction_to(building.position + Vector3(0, 1.35, -1.05))
+			_check(building.pick(eye, ray, {}).has("desk"), "Click the furnace from either side.")
 
 	# Crossing a cutaway boundary and then nudging back must not flash the wall.
 	var feet := building.position + Vector3(0, 0.05, 3)

@@ -45,19 +45,19 @@ func _run() -> void:
 	var cargo := moon._pack.cargo
 	await process_frame
 
-	# The fire, its sign and the entire ledge all lead straight to the middle.
+	# The hot chamber, hood and loading ledge all lead straight to the middle.
 	var camera := root.get_camera_3d()
 	for yaw in [-42, 0, 42]:
 		moon._rig.rotation_degrees.y = yaw
 		moon._process(1.0 / 60)
-		for target: Vector3 in [Vector3(0, 1.23, -1.36), Vector3(0, 2.66, -1.28), Vector3(0, 0.96, -0.22)]:
+		for target: Vector3 in [Vector3(0, 1.23, -1.36), Vector3(0, 2.44, -1.37), Vector3(0, 0.96, -0.22)]:
 			var pixel := camera.unproject_position(moon._refinery.position + target)
 			_check(moon._pick(pixel).get("desk") == 3, "The furnace itself opens refining.")
 	moon._rig.rotation_degrees.y = 0
 	moon._process(1.0 / 60)
 	for desk in [1, 2, 3]:
 		var stand := moon._refinery.desk_position(desk)
-		var point := camera.unproject_position(Vector3(stand.x, 1.5, -16.1))
+		var point := camera.unproject_position(Vector3(stand.x, 1.3, -16.3))
 		_click(point)
 		_check(moon._desk == desk and not panel.visible, "Approach the selected part of the furnace first.")
 		_check(moon._marker._color == Moon.ClickMarker.INTERACT_COLOR, "Red click on the controls.")

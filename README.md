@@ -6,7 +6,7 @@ A low-poly space RPG prototype in Godot 4.7.2.
 
 ## Step 1.5.1 · Refining
 
-Enter the refinery and click the glowing furnace opening or the **REFINE** sign. Your pilot walks to the loading edge. The ore tray on the left and the bar rollers on the right also work. Choose a recipe to make one bar every two seconds until you run out of ore or pack space.
+Enter the refinery and click the glowing furnace opening. Your pilot walks to the loading edge. You can also click the rollers on either side. Choose a recipe to make one bar every two seconds until you run out of ore or pack space.
 
 | Refining level | Ore per bar | Output | Refining XP |
 | --- | --- | --- | ---: |
@@ -23,7 +23,7 @@ Refining has its own XP. Four lunar bars take you past the 50 XP needed for Leve
 
 Look north past the blue-gray rock for the three exhaust stacks. Scroll out to frame the whole building. Click the **REFINERY** sign, doorway or striped entrance to walk in. You can also walk through using WASD.
 
-The roof lifts out of view as you enter. Rotate the camera to see the near walls lower, walk around the furnace and click the marked threshold to leave. The view changes independently for each pilot. Both pilots share the same room and can return to their saved positions inside.
+The roof lifts out of view as you enter. The near walls lower when you rotate the camera. The furnace stays in place even when it blocks your view of your pilot. Click the marked threshold to leave. Both pilots share the same room and can return to their saved positions inside.
 
 ## Step 1.4.15 · Meteoric iron
 
