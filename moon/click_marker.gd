@@ -7,47 +7,56 @@ const WALK_COLOR := Color("1ec5ff")
 const INTERACT_COLOR := Color("ff1b1e")
 const FRAME_SECONDS := 0.1
 
-# Each 16x16 frame mirrors this top-left quarter. # is the outline, x the fill.
+# Mirror the top-left quarter to keep both diagonals sharp and symmetric.
+# Each character is one pixel. # is the outline, x the fill.
 const FRAMES := [
 	[
-		"........",
-		"........",
-		"........",
-		"....##..",
-		"...#xx#.",
-		"....#xx#",
-		".....#xx",
-		"......#x",
+		"..........",
+		"..........",
+		"..........",
+		"....##....",
+		"...#xx#...",
+		"...#xxx#..",
+		"....#xxx#.",
+		".....#xxx#",
+		"......#xxx",
+		".......#xx",
 	],
 	[
-		"........",
-		"..##....",
-		".#xx#...",
-		"..#xx#..",
-		"..#xxx#.",
-		"...#xxx#",
-		"....#xxx",
-		".....##x",
+		".##.......",
+		"#xx#......",
+		"#xxx#.....",
+		".#xxx#....",
+		"..#xxx#...",
+		"...#xxx#..",
+		"....#xxx#.",
+		".....#xxx#",
+		"......#xxx",
+		".......#xx",
 	],
 	[
-		"........",
-		"..##....",
-		".#xx#...",
-		"..#xx#..",
-		"..#xxx#.",
-		"...#x#..",
-		"....#...",
-		"........",
+		".##.......",
+		"#xx#......",
+		"#xxx#.....",
+		".#xxx#....",
+		"..#xxx#...",
+		"...#xx#...",
+		"....##....",
+		"..........",
+		"..........",
+		"..........",
 	],
 	[
-		"........",
-		"..##....",
-		".#xx#...",
-		"..##....",
-		"........",
-		"........",
-		"........",
-		"........",
+		".##.......",
+		"#xx#......",
+		"#xx#......",
+		".##.......",
+		"..........",
+		"..........",
+		"..........",
+		"..........",
+		"..........",
+		"..........",
 	],
 ]
 
@@ -93,12 +102,14 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	for y in 8:
-		for x in 8:
-			var pixel: String = FRAMES[_frame][y][x]
+	var quarter: Array = FRAMES[_frame]
+	var half_size := quarter.size()
+	for y in half_size:
+		for x in half_size:
+			var pixel: String = quarter[y][x]
 			if pixel == ".":
 				continue
 			var color := Color.BLACK if pixel == "#" else _color
-			for px in [x - 8, 7 - x]:
-				for py in [y - 8, 7 - y]:
+			for px in [x - half_size, half_size - 1 - x]:
+				for py in [y - half_size, half_size - 1 - y]:
 					draw_rect(Rect2(px, py, 1, 1), color)
