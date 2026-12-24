@@ -90,7 +90,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	var hit := _pick(event.position)
 	if hit.is_empty():
 		return
-	_walk_to(event.position, Vector2(hit.position.x, hit.position.z))
+	var rock: Boulder = _interactive_faces.get(hit.face_index)
+	if rock and rock.has_vein():
+		_mine(event.position, rock)
+	else:
+		_walk_to(event.position, Vector2(hit.position.x, hit.position.z))
 	get_viewport().set_input_as_handled()
 
 
@@ -112,8 +116,17 @@ func _walk_to(point: Vector2, goal: Vector2) -> void:
 
 
 func _mine(point: Vector2, rock: Boulder) -> void:
-	if not rock.has_ore() or _mining_target == rock:
+	if not rock.has_vein():
 		return
+	if rock.is_depleted():
+		_show_message("The vein is empty.")
+	elif _mining_target != rock:
+		_start_mining(rock)
+	# Repeated clicks confirm the target without restarting a swing.
+	_marker.flash(point, ClickMarker.Kind.INTERACT)
+
+
+func _start_mining(rock: Boulder) -> void:
 	if not _pack.can_store_ore():
 		_show_message("Your Space Pack is full.")
 		return
@@ -145,7 +158,6 @@ func _mine(point: Vector2, rock: Boulder) -> void:
 	_cancel_route()
 	_route = path
 	_mining_target = rock
-	_marker.flash(point, ClickMarker.Kind.INTERACT)
 	_chips.position = hit.position - forward * 0.04
 	_chips.direction = (Vector3.UP - forward).normalized()
 

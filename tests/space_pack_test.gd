@@ -35,9 +35,14 @@ func _run() -> void:
 	_check(second.button_pressed and not first.button_pressed, "Exactly one bay stays selected.")
 	_check(_moon._route.is_empty(), "Clicking a tab or slot never walks.")
 
-	_moon._mine(Vector2.ZERO, rock)
+	_click(root.get_camera_3d().unproject_position(rock.position + Vector3.UP))
 	_advance(110)
 	_check(cargo.used_slots() == 0, "No ore before the first hit.")
+	var swing := _moon._animation.current_animation_position
+	var face := root.get_camera_3d().unproject_position(rock.position + Vector3.UP * 1.4)
+	_click(face)
+	_check(_moon._marker.position == face.round() and _moon._animation.current_animation_position == swing,
+			"Clicking again marks the new point without restarting the swing.")
 	_advance(40)
 	_check(cargo.item_at(20) == Cargo.LUNAR_ORE and cargo.item_at(0).is_empty(),
 			"First pickup goes into the selected bay.")
@@ -51,6 +56,9 @@ func _run() -> void:
 	_check(cargo.count(Cargo.LUNAR_ORE) == 3 and cargo.used_slots() == 1,
 			"Mining keeps stacking when folded.")
 	_check(rock.is_depleted() and _moon._route.is_empty(), "Pack clicks leave the route alone.")
+	_click(root.get_camera_3d().unproject_position(rock.position + Vector3.UP))
+	_check(_moon._message.text == "The vein is empty." and _moon._mining_target == null
+			and _moon._route.is_empty(), "Clicking an empty vein gives feedback without walking.")
 	_click(quick.get_global_rect().get_center())
 	_check(lid.is_visible_in_tree() and first.button_pressed, "Reopen in the last viewed bay.")
 	_click(second.get_global_rect().get_center())

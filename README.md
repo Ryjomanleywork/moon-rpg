@@ -4,6 +4,10 @@ A low-poly space RPG prototype in Godot 4.7.2.
 
 ![The first colonist in the lunar test scene](docs/colonist-on-moon.png)
 
+## Step 1.4.10 · Left-click mining
+
+Left-click the tall blue-gray ore rock to mine it. A red X flashes where you click. Clicking again leaves the current swing running. Clicking an empty vein shows a message without moving the colonist. Right-click still opens the options menu.
+
 ## Step 1.4.9 · Space Pack
 
 Click **Bay A** or **Bay B** in the bottom-right Space Pack. Each drawer has 20 slots. The first piece of lunar ore goes into the selected drawer if it has space. Later hits add to the same stack wherever it is. The gold number shows the quantity and the footer counts occupied slots across both drawers.
@@ -22,7 +26,7 @@ Press **WASD** or click a destination to stop. Completed hits count and the vein
 
 Open `project.godot` in Godot and press **F5**. Right-click the tall blue-gray rock on the right of the starting view, then select **Examine rock**. A red X confirms the action. The description appears immediately in the bottom-left corner for four seconds, even if the colonist is walking somewhere else.
 
-**Walk here** works like left-clicking the rock. Choose **Cancel**, press **Esc**, or move the pointer away to dismiss the menu. Hovering alone shows no popup. Right-drag still rotates the camera.
+**Walk here** takes the colonist to the rock without mining. Choose **Cancel**, press **Esc**, or move the pointer away to dismiss the menu. Hovering alone shows no popup. Right-drag still rotates the camera.
 
 ## Step 1.4.5 · Click feedback
 
@@ -30,7 +34,7 @@ Left-click the ground to move. A sky-blue X expands and breaks into four tips ov
 
 ## Step 1.4.4 · Rock collision and pathfinding
 
-Tilt the camera to look down from above and click visible ground beyond a boulder. The colonist walks around it to reach the spot you chose. Clicking the rock itself selects the nearest accessible edge.
+Tilt the camera to look down from above and click visible ground beyond a boulder. The colonist walks around it to reach the spot you chose. Clicking a rock without a vein selects the nearest accessible edge.
 
 With **WASD**, walk straight into a rock to stop, or approach at an angle to slide along its side. Pressing a movement key cancels the entire click route.
 

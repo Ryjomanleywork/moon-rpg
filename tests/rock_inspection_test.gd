@@ -37,12 +37,22 @@ func _run() -> void:
 	_choose("Cancel")
 	_check(not menu.visible and _moon._route.is_empty(), "Cancel doesn't walk.")
 	_click(point)
-	var walk := _moon._route.duplicate()
-	_check(not walk.is_empty() and _moon._marker._color == Marker.WALK_COLOR, "Left-click walks.")
-	_moon._cancel_route()
+	_check(_moon._mining_target == spire and not menu.visible, "Left-click mines directly.")
+	_check(_moon._marker.visible and _moon._marker._color == Marker.INTERACT_COLOR
+			and _moon._marker.position == point.round(), "Red X at the clicked rock face.")
+	var hit := _moon._pick(point)
+	var goal := Vector2(hit.position.x, hit.position.z)
+	var start := _moon._player.position
+	var walk := _moon._navigation.path(Vector2(start.x, start.z), goal)
 	_click(point, MOUSE_BUTTON_RIGHT)
 	_choose("Walk")
-	_check(_moon._route == walk, "Walk here uses the original click, not the menu row.")
+	_check(_moon._route == walk and _moon._mining_target == null, "Walk here overrides mining.")
+	_check(_moon._marker._color == Marker.WALK_COLOR, "Walk here still flashes blue.")
+
+	var shelf := _moon.get_node("Shelf") as MeshInstance3D
+	_click(camera.unproject_position(shelf.position + Vector3.UP))
+	_check(_moon._mining_target == null and _moon._marker._color == Marker.WALK_COLOR
+			and _moon._route != walk, "Left-click still walks to an ordinary rock.")
 
 	# Pick an unrelated destination and examine the rock while moving toward it.
 	_click(camera.unproject_position(Vector3(-2.5, 0, -2.5)))
