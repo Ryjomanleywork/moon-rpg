@@ -1,5 +1,5 @@
 extends RefCounted
-## Continuous XZ movement around the moon's static, separated boulders.
+## Continuous XZ movement around convex footprints on the moon.
 
 const CLEARANCE := 0.4
 const EPSILON := 0.00001
@@ -23,12 +23,19 @@ func add_rock(faces: PackedVector3Array) -> void:
 	_outlines.append(outline)
 
 
+func add_barrier(bounds: Rect2) -> void:
+	var rect := bounds.grow(CLEARANCE)
+	_outlines.append(PackedVector2Array([rect.position, Vector2(rect.end.x, rect.position.y),
+			rect.end, Vector2(rect.position.x, rect.end.y)]))
+
+
 func build() -> void:
-	# Connect mutually visible corners once, after all the rocks are in place.
+	# Skip corners buried in the overlap between two joining walls.
 	_graph.clear()
 	for outline in _outlines:
 		for point in outline:
-			_connect_point(point)
+			if not _inside(point):
+				_connect_point(point)
 
 
 func _connect_point(point: Vector2) -> int:
@@ -40,17 +47,30 @@ func _connect_point(point: Vector2) -> int:
 	return id
 
 
-func nearest_walkable(goal: Vector2) -> Vector2:
-	# Clicks and saved positions inside a rock use its nearest reachable edge.
+func _inside(point: Vector2) -> bool:
+	# A point on the boundary is walkable, just as in _sweep.
 	for outline in _outlines:
-		if Geometry2D.is_point_in_polygon(goal, outline):
-			var closest := outline[0]
-			for i in outline.size():
-				var p := Geometry2D.get_closest_point_to_segment(goal, outline[i - 1], outline[i])
-				if p.distance_squared_to(goal) < closest.distance_squared_to(goal):
-					closest = p
-			return closest
-	return goal
+		var inside := true
+		for i in outline.size():
+			var outward := (outline[i] - outline[i - 1]).orthogonal().normalized()
+			if outward.dot(point - outline[i]) >= -EPSILON:
+				inside = false
+				break
+		if inside:
+			return true
+	return false
+
+
+func nearest_walkable(goal: Vector2) -> Vector2:
+	if not _inside(goal):
+		return goal
+	var closest := Vector2.INF
+	for outline in _outlines:
+		for i in outline.size():
+			var p := Geometry2D.get_closest_point_to_segment(goal, outline[i - 1], outline[i])
+			if p.distance_squared_to(goal) < closest.distance_squared_to(goal) and not _inside(p):
+				closest = p
+	return closest
 
 
 func path(start: Vector2, goal: Vector2) -> PackedVector2Array:

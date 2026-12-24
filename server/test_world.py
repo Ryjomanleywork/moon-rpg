@@ -248,6 +248,25 @@ class WorldTests(unittest.TestCase):
         self.assertNotEqual(other.id, b.id)
         self.assertEqual(world.join("b" * 64, Inbox(), 1).id, b.id)
 
+    def test_refinery_aisle_and_north_boundary(self):
+        self.a.x, self.a.z = 8.9, -15.4
+        self.advance(1.0)
+        self.act(self.a, "move", x=8.9, z=-16.3, yaw=0)
+        self.assertEqual(self.a.z, -16.3)
+        self.a.add(2)
+        self.act(self.a, "drop", slot=0, all=True, x=9.6, z=-16.3)
+        self.restart()
+        self.assertEqual(self.a.z, -16.3)
+        pile, = self.world.piles()
+        self.act(self.a, "take", id=pile["id"])
+        self.assertEqual(self.a.slots[0], 2)
+        self.a.z = -24.4
+        self.advance(1.0)
+        self.act(self.a, "move", x=8.9, z=-24.6, yaw=0)
+        self.assertEqual(self.a.z, -24.4)
+        self.act(self.a, "drop", slot=0, all=True, x=8.9, z=-24.6)
+        self.assertEqual(self.world.piles(), [])
+
     def test_checkpoint_and_disconnect(self):
         self.advance(1)
         self.act(self.a, "move", x=1.2, z=-0.3, yaw=0.7)

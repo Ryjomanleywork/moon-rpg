@@ -1,8 +1,9 @@
 @tool
 extends MeshInstance3D
 
-# X and Z span -16 to 16 world units.
+# Extra ground to the north for the refinery and the path behind it.
 const HALF_SIZE := 16
+const NORTH := -25
 # Center (x, z) and rim radius.
 const BASINS: Array[Vector3] = [Vector3(-4.25, -6.1, 3.15), Vector3(3.28, 1.7, 1.73)]
 const RINGS: Array[float] = [0.27, 0.53, 0.74, 0.92, 1.04, 1.16, 1.38]
@@ -21,6 +22,15 @@ func _ready() -> void:
 	var points := _sample_ground(rng)
 	for basin in BASINS:
 		_add_rings(points, basin, rng)
+	# Extend the existing mesh without changing the random samples at the craters.
+	for z in range(NORTH, -HALF_SIZE):
+		for x in range(-HALF_SIZE, HALF_SIZE + 1):
+			var p := Vector2(x, z)
+			if absi(x) != HALF_SIZE:
+				p.x += rng.randf_range(-0.36, 0.36)
+			if z != NORTH:
+				p.y += rng.randf_range(-0.36, 0.36)
+			points.append(p)
 
 	var faces := Geometry2D.triangulate_delaunay(points)
 	var surface := SurfaceTool.new()
@@ -114,11 +124,13 @@ func _add_rings(points: PackedVector2Array, basin: Vector3, rng: RandomNumberGen
 func _elevation(p: Vector2) -> float:
 	var h := 0.067 * sin(1.24 * p.x + 0.38 * p.y) + 0.047 * cos(1.1 * p.y - p.x)
 	h += 0.09 * sin(0.38 * p.x + 0.72 * p.y)
-	# Low ridges around the edge, rolling away behind the northern horizon.
-	var ridge := smoothstep(9.8, 15.4, -p.y)
+	# Low ridges around the edge. Grade a level shelf beneath the foundry.
+	var ridge := smoothstep(20.7, 24.5, -p.y)
 	h += ridge * (-0.38 + 0.57 * sin(0.76 * p.x + p.y) + 0.21 * cos(1.5 * p.x - p.y))
 	h += smoothstep(10.0, 15.5, absf(p.x)) * (0.68 + 0.60 * sin(1.7 * p.y + p.x))
-	h -= 1.3 * smoothstep(14.0, 16.0, -p.y)
+	h -= 1.3 * smoothstep(23.0, 25.0, -p.y)
+	var pad := (p - Vector2(5.1, -15.55)).abs() - Vector2(7.55, 6.3)
+	h *= smoothstep(0.0, 2.2, maxf(pad.x, pad.y))
 	for basin in BASINS:
 		var d := _distance(p, basin)
 		if d >= RINGS.back():
@@ -139,5 +151,5 @@ func _dust_color(p: Vector2, h: float) -> Color:
 		var d := _distance(p, basin)
 		color = color.darkened(0.315 * (1.0 - smoothstep(0.51, 0.99, d)))
 		color = color.lightened(0.21 * (1.0 - smoothstep(0.0, 0.21, absf(1.0 - d))))
-	color = color.darkened(0.34 * smoothstep(8.0, 15.0, -p.y))
+	color = color.darkened(0.34 * smoothstep(16.0, 24.0, -p.y))
 	return color

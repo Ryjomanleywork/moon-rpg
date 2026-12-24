@@ -70,8 +70,13 @@ def mining_progress(xp):
         level, start = level + 1, target
 
 
-def coordinate(value):
-    return type(value) in (float, int) and -15.5 <= value <= 15.5
+def coordinate(value, minimum=-15.5):
+    return type(value) in (float, int) and minimum <= value <= 15.5
+
+
+def on_moon(x, z):
+    # The north edge extends beyond the refinery. Leave half a unit at each edge.
+    return coordinate(x) and coordinate(z, -24.5)
 
 
 def slot(value):
@@ -159,7 +164,7 @@ class Player:
 
     def move(self, msg, now):
         x, z, yaw = msg.get("x"), msg.get("z"), msg.get("yaw")
-        if not coordinate(x) or not coordinate(z) or not coordinate(yaw):
+        if not on_moon(x, z) or not coordinate(yaw):
             return False
         # Bound client-predicted movement, with a small allowance for uneven frames.
         self.allowance = min(1.2, self.allowance + (now - self.last_move) * 3.05)
@@ -321,7 +326,7 @@ class World:
         src, x, z = msg.get("slot"), msg.get("x"), msg.get("z")
         if not slot(src) or not p.slots[src] or type(msg.get("all")) is not bool:
             return
-        if not coordinate(x) or not coordinate(z) or math.hypot(x - p.x, z - p.z) > 1.05:
+        if not on_moon(x, z) or math.hypot(x - p.x, z - p.z) > 1.05:
             return
         item = p.items[src]
         n = p.slots[src] if msg["all"] else 1

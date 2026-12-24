@@ -4,6 +4,18 @@ A low-poly space RPG prototype in Godot 4.7.2.
 
 ![The first colonist in the lunar test scene](docs/colonist-on-moon.png)
 
+## Step 1.5 · Walk-in lunar refinery
+
+| Exterior | Interior |
+| --- | --- |
+| ![Refinery entrance and exhaust stacks](docs/refinery.png) | ![The roof cutaway and furnace floor](docs/refinery-floor.png) |
+
+Look north past the blue-gray rock for the three exhaust stacks. Scroll out to frame the whole building. Click the **REFINERY** sign, doorway or striped entrance to walk in. You can also walk through using WASD.
+
+The roof lifts out of view as you enter. Rotate the camera to see the near walls lower, walk around the furnace and click the marked threshold to leave. The view changes independently for each pilot. Both pilots share the same room and can return to their saved positions inside.
+
+This playtest covers the building and movement. The furnace and two control desks are scenery for now.
+
 ## Step 1.4.15 · Meteoric iron
 
 Mine five pieces of lunar ore to reach **Mining Level 2** at 50 XP. Look for the wide rock with rust-red seams by the large crater, west of the blue-gray lunar rock. Left-click it to mine **meteoric iron** for **15 XP per piece** at the usual swing speed. At Level 1, clicking it tells you the requirement without moving your pilot.
@@ -132,7 +144,7 @@ The camera follows and orbits the colonist. Hold either rotation key to sweep ar
 
 ![The original lunar plain with two shallow craters and three boulders](docs/moon.png)
 
-The ground spans 32 × 32 world units. The terrain and rocks use fixed seeds so the layout stays the same each time you open the scene.
+The original 32 × 32 plain now extends nine more units north for the refinery. The terrain and rocks use fixed seeds so the layout stays the same each time you open the scene.
 
 To inspect the lighting or framing, open [moon/moon.tscn](moon/moon.tscn) and select **Sun** or **CameraRig → InspectionCamera**.
 

@@ -10,7 +10,7 @@ const DRAG_SPEED := 0.25  # Degrees per pixel.
 const MIN_TILT := 20.0
 const MAX_TILT := 72.0
 const MIN_DISTANCE := 7.5
-const MAX_DISTANCE := 20.0
+const MAX_DISTANCE := 35.0  # Leave room to frame the refinery's exhaust stacks.
 
 var _right_press := Vector2.INF
 var _pending_drag := Vector2.ZERO

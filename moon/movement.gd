@@ -9,6 +9,7 @@ const ClickMarker := preload("res://moon/click_marker.gd")
 const MiningOrbit := preload("res://moon/mining_orbit.gd")
 const MiningHUD := preload("res://moon/mining_hud.gd")
 const RockNavigation := preload("res://moon/rock_navigation.gd")
+const Refinery := preload("res://moon/refinery/refinery.gd")
 const RockMenu := preload("res://moon/rock_menu.gd")
 const OrePile := preload("res://moon/ore_pile.gd")
 const OptionsMenu := preload("res://moon/options_menu.gd")
@@ -21,6 +22,7 @@ const MODEL_YAW := deg_to_rad(26.0)
 const BOOT_INSET := 0.018  # Rest the soles just below the terrain at the pivot.
 const EDGE_MARGIN := 0.5  # Keep the colonist's boots inside the terrain.
 const LIMIT := preload("res://moon/surface.gd").HALF_SIZE - EDGE_MARGIN
+const NORTH := preload("res://moon/surface.gd").NORTH + EDGE_MARGIN
 # Right-hand pick tip relative to the boots at the Mine action's contact frame.
 const STRIKE_HEIGHT := 1.20
 const STRIKE_RIGHT := 0.22
@@ -53,7 +55,8 @@ var _strike_pending := false
 @onready var _pack: SpacePack = $SpacePack
 @onready var _message: Label = $InspectionText
 @onready var _message_timer: Timer = $InspectionText/Timer
-@onready var _ground: TriangleMesh = $Surface.mesh.generate_triangle_mesh()
+@onready var _refinery: Refinery = $Refinery
+@onready var _ground := TriangleMesh.new()
 @onready var _facing := _player.rotation.y
 
 
@@ -63,6 +66,8 @@ func _ready() -> void:
 	_iron_chips.emission = Color("682313")
 	# Pick the visible surface of each rock instead of the ground behind it.
 	var faces: PackedVector3Array = $Surface.mesh.get_faces()
+	faces.append_array(_refinery.deck_faces())
+	_ground.create_from_faces(faces)
 	for child in get_children():
 		if child is Boulder:
 			if child.has_vein():
@@ -74,6 +79,7 @@ func _ready() -> void:
 				for i in rock_faces.size() / 3:
 					_interactive_faces[first_face + i] = child
 			faces.append_array(rock_faces)
+	_refinery.add_barriers(_navigation)
 	_navigation.build()
 	_click_mesh.create_from_faces(faces)
 	_rig.right_clicked.connect(_open_options)
@@ -96,6 +102,7 @@ func _ready() -> void:
 	_animation.play(&"RESET", 0.0, 0.0)
 	_place_player(Vector2(_player.position.x, _player.position.z))
 	_rig.position = _player.position
+	_refinery.update_view(_player.position, _rig.camera.global_position)
 	# Standalone game sessions connect automatically. Isolated scene tests can
 	# still exercise the controls and animation without opening a real profile.
 	if get_tree().current_scene == self:
@@ -138,12 +145,17 @@ func _connection_notice(reason: String) -> void:
 	_message.show()
 
 
+func _on_moon(point: Vector2) -> Vector2:
+	return point.clamp(Vector2(-LIMIT, NORTH), Vector2(LIMIT, LIMIT))
+
+
 func _restore_position(state: Dictionary) -> void:
-	var target := Vector2(state.x, state.z).clampf(-LIMIT, LIMIT)
+	var target := _on_moon(Vector2(state.x, state.z))
 	_place_player(_navigation.nearest_walkable(target))
 	_player.rotation.y = state.yaw
 	_facing = _player.rotation.y
 	_rig.position = _player.position
+	_refinery.update_view(_player.position, _rig.camera.global_position)
 
 
 func _on_message(data: Dictionary) -> void:
@@ -262,7 +274,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if rock and rock.has_vein():
 		_mine(event.position, rock)
 	else:
-		_walk_to(event.position, Vector2(hit.position.x, hit.position.z))
+		var goal: Vector3 = hit.get("destination", hit.position)
+		_walk_to(event.position, Vector2(goal.x, goal.z))
 	get_viewport().set_input_as_handled()
 
 
@@ -278,7 +291,7 @@ func _open_options(point: Vector2) -> void:
 func _walk_to(point: Vector2, goal: Vector2) -> void:
 	_cancel_route()
 	var start := Vector2(_player.position.x, _player.position.z)
-	_route = _navigation.path(start, goal.clampf(-LIMIT, LIMIT))
+	_route = _navigation.path(start, _on_moon(goal))
 	if not _route.is_empty():
 		_marker.flash(point)
 
@@ -434,7 +447,7 @@ func _drop_ore(slot: int, whole_stack := true) -> void:
 	var start := Vector2(_player.position.x, _player.position.z)
 	var offset := Vector2(-0.78, 0.18).rotated(-_rig.rotation.y)
 	for turn in [0, 2, -1, 1]:
-		var goal := _navigation.slide(start, offset.rotated(turn * PI / 2.0)).clampf(-LIMIT, LIMIT)
+		var goal := _on_moon(_navigation.slide(start, offset.rotated(turn * PI / 2.0)))
 		if goal.distance_to(start) < 0.55 or _blocked_drop(goal, item):
 			continue
 		var ground := _ground.intersect_ray(Vector3(goal.x, 5.0, goal.y), Vector3.DOWN)
@@ -529,7 +542,7 @@ func _pick(point: Vector2) -> Dictionary:
 	var camera := get_viewport().get_camera_3d()
 	var origin := to_local(camera.project_ray_origin(point))
 	var ray := global_basis.inverse() * camera.project_ray_normal(point)
-	return _click_mesh.intersect_ray(origin, ray)
+	return _refinery.pick(origin, ray, _click_mesh.intersect_ray(origin, ray))
 
 
 func _cancel_route() -> void:
@@ -552,7 +565,7 @@ func _process(delta: float) -> void:
 	if input != Vector2.ZERO:
 		_cancel_route()
 		var direction := input.normalized().rotated(-_rig.rotation.y)
-		next_point = _navigation.slide(current, direction * distance).clampf(-LIMIT, LIMIT)
+		next_point = _on_moon(_navigation.slide(current, direction * distance))
 	elif not _route.is_empty():
 		next_point = _follow_route(current, distance)
 
@@ -591,6 +604,7 @@ func _process(delta: float) -> void:
 	_rig.position.x = _player.position.x
 	_rig.position.z = _player.position.z
 	_rig.position.y = lerpf(_rig.position.y, _player.position.y, 1.0 - exp(-12.0 * delta))
+	_refinery.update_view(_player.position, _rig.camera.global_position)
 
 
 func _follow_route(point: Vector2, remaining: float) -> Vector2:
