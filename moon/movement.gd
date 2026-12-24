@@ -7,6 +7,7 @@ const ClickMarker := preload("res://moon/click_marker.gd")
 const MiningOrbit := preload("res://moon/mining_orbit.gd")
 const RockNavigation := preload("res://moon/rock_navigation.gd")
 const RockMenu := preload("res://moon/rock_menu.gd")
+const SpacePack := preload("res://pack/space_pack.gd")
 const SPEED := 3.0  # World units per second.
 const STRIDE_LENGTH := 2.0  # Two steps per loop, measured in world units.
 const TURN_RATE := deg_to_rad(900.0)
@@ -36,6 +37,7 @@ var _strike_pending := false
 @onready var _rig: CameraRig = $CameraRig
 @onready var _marker: ClickMarker = $ClickMarker
 @onready var _menu: RockMenu = $RockMenu
+@onready var _pack: SpacePack = $SpacePack
 @onready var _message: Label = $InspectionText
 @onready var _message_timer: Timer = $InspectionText/Timer
 @onready var _ground: TriangleMesh = $Surface.mesh.generate_triangle_mesh()
@@ -112,6 +114,9 @@ func _walk_to(point: Vector2, goal: Vector2) -> void:
 func _mine(point: Vector2, rock: Boulder) -> void:
 	if not rock.has_ore() or _mining_target == rock:
 		return
+	if not _pack.can_store_ore():
+		_show_message("Your Space Pack is full.")
+		return
 
 	# Sample the ground on the near side. The player may still be on a
 	# crater rim, far above the spot where the pick will actually strike.
@@ -152,7 +157,12 @@ func _update_strike() -> void:
 	var elapsed := _animation.current_animation_position
 	if _strike_pending and elapsed >= STRIKE_TIME:
 		_strike_pending = false
+		if not _pack.can_store_ore():
+			_stop_mining()
+			_show_message("Your Space Pack is full.")
+			return
 		if _mining_target.take_ore():
+			_pack.store_ore()
 			_chips.restart()
 			if _mining_target.has_ore():
 				_show_message("You collect a piece of lunar ore.")

@@ -10,6 +10,7 @@
 [ext_resource type="FontFile" path="res://fonts/Jersey10-Regular.ttf" id="8_pixel"]
 [ext_resource type="Script" path="res://moon/rock_menu.gd" id="9_menu"]
 [ext_resource type="Script" path="res://moon/mining_orbit.gd" id="10_orbit"]
+[ext_resource type="PackedScene" path="res://pack/space_pack.tscn" id="11_pack"]
 
 [sub_resource type="ShaderMaterial" id="Material_stars"]
 shader = ExtResource("3_stars")
@@ -208,6 +209,8 @@ label_settings = SubResource("Label_text")
 [node name="Timer" type="Timer" parent="InspectionText"]
 wait_time = 4.0
 one_shot = true
+
+[node name="SpacePack" parent="." instance=ExtResource("11_pack")]
 
 [node name="RockMenu" type="PanelContainer" parent="."]
 visible = false

@@ -4,13 +4,19 @@ A low-poly space RPG prototype in Godot 4.7.2.
 
 ![The first colonist in the lunar test scene](docs/colonist-on-moon.png)
 
+## Step 1.4.9 · Space Pack
+
+Click **Bay A** or **Bay B** in the bottom-right Space Pack. Each drawer has 20 slots. The first piece of lunar ore goes into the selected drawer if it has space. Later hits add to the same stack wherever it is. The gold number shows the quantity and the footer counts occupied slots across both drawers.
+
+Click the **Space Pack** header to fold it down to the latest pickup and its quantity. Click the pack icon to reopen the same drawer. Mining continues while you switch drawers or fold the pack. Items last for the current play session.
+
 ## Step 1.4.8 · Continuous mining
 
 Right-click the tall blue-gray rock to the right of the starting position and choose **Mine rock** once. The colonist walks over and keeps swinging until the vein is empty. The open blue ring above the rock fills toward the next strike and flashes gold on impact. Each hit releases blue chips and confirms one piece of lunar ore in the bottom-left corner.
 
 Each fresh vein has a hidden, variable yield. Once the rock turns gray, mining stops and **Mine rock** is disabled until the vein returns 15 seconds later.
 
-Press **WASD** or click a destination to stop. Completed hits count and the vein retains its remaining ore. You can rotate the camera or choose **Examine rock** without interrupting mining. Ore is only reported in the message for this playtest. Inventory and XP come later.
+Press **WASD** or click a destination to stop. Completed hits count and the vein retains its remaining ore. You can rotate the camera or choose **Examine rock** without interrupting mining.
 
 ## Step 1.4.6 · Examine a rock
 

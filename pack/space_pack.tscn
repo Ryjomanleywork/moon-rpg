@@ -1,0 +1,129 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://pack/space_pack.gd" id="1_pack"]
+[ext_resource type="FontFile" path="res://fonts/Jersey10-Regular.ttf" id="2_pixel"]
+[ext_resource type="Texture2D" path="res://pack/space_pack.svg" id="3_icon"]
+[ext_resource type="Texture2D" path="res://pack/fold.svg" id="4_fold"]
+
+[sub_resource type="StyleBoxEmpty" id="Plain"]
+
+[sub_resource type="StyleBoxFlat" id="Tab"]
+bg_color = Color(0.157, 0.220, 0.290, 1)
+border_width_top = 1
+border_width_bottom = 2
+border_color = Color(0.063, 0.106, 0.161, 1)
+anti_aliasing = false
+
+[sub_resource type="StyleBoxFlat" id="TabHover"]
+bg_color = Color(0.204, 0.282, 0.376, 1)
+border_width_bottom = 2
+border_color = Color(0.529, 0.608, 0.694, 1)
+anti_aliasing = false
+
+[sub_resource type="StyleBoxFlat" id="TabSelected"]
+bg_color = Color(0.078, 0.141, 0.204, 1)
+border_width_bottom = 3
+border_color = Color(0.557, 0.843, 0.937, 1)
+anti_aliasing = false
+
+[sub_resource type="Theme" id="PackTheme"]
+default_font = ExtResource("2_pixel")
+default_font_size = 24
+Button/colors/font_color = Color(0.710, 0.776, 0.847, 1)
+Button/colors/font_hover_color = Color(1.000, 0.875, 0.522, 1)
+Button/colors/font_pressed_color = Color(1.000, 0.953, 0.843, 1)
+Button/colors/font_hover_pressed_color = Color(1.000, 0.875, 0.522, 1)
+Button/styles/normal = SubResource("Tab")
+Button/styles/hover = SubResource("TabHover")
+Button/styles/pressed = SubResource("TabSelected")
+Button/styles/hover_pressed = SubResource("TabSelected")
+
+[node name="SpacePack" type="Control"]
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -286.0
+offset_top = -380.0
+offset_right = -16.0
+offset_bottom = -16.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+texture_filter = 1
+theme = SubResource("PackTheme")
+script = ExtResource("1_pack")
+
+[node name="Case" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_force_pass_scroll_events = false
+
+[node name="Title" type="Button" parent="Case"]
+layout_mode = 0
+offset_left = 16.0
+offset_top = 10.0
+offset_right = 254.0
+offset_bottom = 56.0
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(1.000, 0.953, 0.843, 1)
+theme_override_constants/h_separation = 8
+theme_override_font_sizes/font_size = 30
+theme_override_styles/normal = SubResource("Plain")
+theme_override_styles/pressed = SubResource("Plain")
+theme_override_styles/hover = SubResource("Plain")
+text = "Space Pack"
+icon = ExtResource("3_icon")
+alignment = 0
+
+[node name="Fold" type="TextureRect" parent="Case/Title"]
+layout_mode = 0
+offset_left = 209.0
+offset_top = 11.0
+offset_right = 233.0
+offset_bottom = 35.0
+mouse_filter = 2
+texture = ExtResource("4_fold")
+
+[node name="BayA" type="Button" parent="Case"]
+layout_mode = 0
+offset_left = 10.0
+offset_top = 61.0
+offset_right = 134.0
+offset_bottom = 99.0
+focus_mode = 0
+mouse_default_cursor_shape = 2
+toggle_mode = true
+button_pressed = true
+text = "Bay A"
+
+[node name="BayB" type="Button" parent="Case"]
+layout_mode = 0
+offset_left = 136.0
+offset_top = 61.0
+offset_right = 260.0
+offset_bottom = 99.0
+focus_mode = 0
+mouse_default_cursor_shape = 2
+toggle_mode = true
+text = "Bay B"
+
+[node name="Quick" type="Button" parent="."]
+visible = false
+layout_mode = 0
+offset_left = 216.0
+offset_top = 312.0
+offset_right = 270.0
+offset_bottom = 364.0
+focus_mode = 0
+mouse_default_cursor_shape = 2
+mouse_force_pass_scroll_events = false
+theme_override_styles/normal = SubResource("Plain")
+theme_override_styles/pressed = SubResource("Plain")
+theme_override_styles/hover = SubResource("Plain")
