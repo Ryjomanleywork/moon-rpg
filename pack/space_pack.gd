@@ -4,6 +4,8 @@ extends Control
 signal ore_options_requested(point: Vector2, slot: int)
 signal ore_drop_requested(slot: int)
 signal ore_count_changed
+signal transfer_requested(source: int, destination: int, one: bool)
+signal view_changed(bay: int, folded: bool)
 
 const Cargo := preload("res://pack/cargo.gd")
 const CASE := preload("res://pack/case.svg")
@@ -47,14 +49,34 @@ func _ready() -> void:
 		_tabs[i].pressed.connect(_select.bind(i))
 
 
+func apply_server_pack(state: Dictionary, pickup := false) -> bool:
+	if not cargo.restore_slots(state.slots, int(state.primary)):
+		return false
+	_latest = int(state.primary)
+	if state.has("bay"):
+		_select(int(state.bay))
+		if _quick.visible != state.folded:
+			_toggle()
+	if pickup:
+		_on_pickup(_latest)
+	else:
+		_refresh_count()
+		_ghost.queue_redraw()
+		queue_redraw()
+	return true
+
+
 func _toggle() -> void:
 	_case.visible = not _case.visible
 	_quick.visible = not _case.visible
+	view_changed.emit(_bay, _quick.visible)
 	queue_redraw()
 
 
 func _select(bay: int) -> void:
-	_bay = bay
+	if _bay != bay:
+		_bay = bay
+		view_changed.emit(_bay, _quick.visible)
 	_set_hover(-1)
 	for i in _tabs.size():
 		_tabs[i].set_pressed_no_signal(i == bay)
@@ -189,6 +211,7 @@ func _place_one(point: Vector2) -> void:
 	var slot := _slot_at(point)
 	if not cargo.place_one(_source, slot):
 		return
+	transfer_requested.emit(_source, slot, true)
 	_last_placed = slot
 	_ghost.queue_redraw()
 	if cargo.count_at(_source) == 0:
@@ -213,6 +236,7 @@ func _release_stack(point: Vector2) -> void:
 	if not cargo.move_stack(_source, _destination):
 		_end_drag()
 		return
+	transfer_requested.emit(_source, _destination, false)
 	if _latest == _source:
 		_latest = _destination
 	elif _latest == _destination and cargo.count_at(_source) > 0:

@@ -1,0 +1,69 @@
+extends Node3D
+## A visual proxy only. Its animations never award items or drive the camera.
+
+const COLONIST := preload("res://characters/colonist.glb")
+const FONT := preload("res://fonts/Jersey10-Regular.ttf")
+
+var _model: Node3D = COLONIST.instantiate()
+var _animation: AnimationPlayer
+var _pick: Node3D
+var _tag := Label.new()
+var _ground: TriangleMesh
+var _goal := Vector2.INF
+var _yaw := 0.0
+var _action := ""
+
+
+func setup(id: int, ground: TriangleMesh) -> void:
+	_ground = ground
+	add_child(_model)
+	_animation = _model.get_node("AnimationPlayer")
+	_pick = _model.get_node("Rig/Skeleton3D/LunarPick")
+	_tag.text = "Pilot %d" % id
+	_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tag.z_index = -1  # Keep nameplates behind the pack and option menus.
+	_tag.add_theme_font_override("font", FONT)
+	_tag.add_theme_font_size_override("font_size", 20)
+	_tag.add_theme_color_override("font_color", Color("95d6eb"))
+	_tag.add_theme_color_override("font_outline_color", Color("080f19"))
+	_tag.add_theme_constant_override("outline_size", 4)
+	add_child(_tag)
+
+
+func update_pose(state: Dictionary) -> void:
+	var first := _goal == Vector2.INF
+	_goal = Vector2(state.x, state.z)
+	_yaw = state.yaw
+	if first:
+		_place(_goal)
+		rotation.y = _yaw
+	if _action == state.action:
+		return
+	_action = state.action
+	_pick.visible = _action == "Mine"
+	match _action:
+		"Walk":
+			_animation.play(&"Walk", 0.10, 1.5 * _animation.get_animation(&"Walk").length)
+		"Mine":
+			_animation.play(&"Mine", 0.10)
+		_:
+			_animation.play(&"RESET", 0.10, 0.0)
+
+
+func _process(delta: float) -> void:
+	var here := Vector2(position.x, position.z)
+	if here != _goal:
+		_place(here.move_toward(_goal, delta * 3.1))
+	rotation.y = rotate_toward(rotation.y, _yaw, delta * deg_to_rad(900))
+	if _action == "Mine" and not _animation.is_playing():
+		_animation.play(&"Mine", 0.0)
+	var camera := get_viewport().get_camera_3d()
+	var head := global_position + Vector3.UP * 2.05
+	_tag.visible = not camera.is_position_behind(head)
+	_tag.position = (camera.unproject_position(head) - _tag.size * Vector2(0.5, 1)).round()
+
+
+func _place(point: Vector2) -> void:
+	var hit := _ground.intersect_ray(Vector3(point.x, 5.0, point.y), Vector3.DOWN)
+	if not hit.is_empty():
+		position = hit.position - Vector3.UP * 0.018

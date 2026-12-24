@@ -3,6 +3,7 @@ extends MeshInstance3D
 
 const CENTER := Vector3.UP * 0.14
 const RADIUS := 0.27
+var pile_id := 0
 var amount := 0
 
 

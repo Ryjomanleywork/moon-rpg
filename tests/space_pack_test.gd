@@ -66,6 +66,24 @@ func _run() -> void:
 	_check(_moon._route.is_empty() and cargo.item_at(20) == Cargo.LUNAR_ORE,
 			"Clicking an occupied slot leaves the player and stack alone.")
 
+	# Godot decodes JSON numbers as floats. Preserve gaps and the receiving stack.
+	var slots := []
+	slots.resize(Cargo.CAPACITY)
+	slots.fill(0.0)
+	slots[7] = 2.0
+	slots[39] = 1.0
+	var state := {"slots": slots, "primary": 7.0, "bay": 1.0, "folded": true}
+	_check(pack.apply_server_pack(state) and pack._quick.visible and pack._bay == 1,
+			"Restore the folded pack and selected drawer.")
+	_check(cargo.count_at(7) == 2 and cargo.count_at(39) == 1 and cargo.used_slots() == 2
+			and pack._latest == 7, "Keep split stacks in their own slots.")
+	slots[7] = 0.0
+	_check(not pack.apply_server_pack(state) and cargo.count_at(7) == 2,
+			"Reject an empty receiving slot without losing the current pack.")
+	slots[7] = 2.5
+	_check(not pack.apply_server_pack(state) and pack.ore_count() == 3,
+			"Reject an invalid quantity before updating any slot.")
+
 	# Supply test stacks to fill the final slot during a swing.
 	var full := Cargo.new()
 	for i in Cargo.CAPACITY - 1:

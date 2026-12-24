@@ -4,6 +4,24 @@ A low-poly space RPG prototype in Godot 4.7.2.
 
 ![The first colonist in the lunar test scene](docs/colonist-on-moon.png)
 
+## Step 1.4.13 · Local multiplayer and character saves
+
+On Mac, press **F5** in Godot to play one pilot. To start two together, close existing game windows and double-click [Play Together.command](Play%20Together.command) in Finder. Click the window you want to control. The other pilot has a blue name above their head.
+
+Both pilots can walk, mine the same vein and pick up each other's dropped crystals. A single piece goes to one pilot. The server remembers each character's exact Space Pack slots, preferred stack, active bay, folded state, position and facing. Each character comes back idle. Loose ore and the vein's refill time also survive a restart.
+
+### Running the test world
+
+The launcher uses Godot in Applications and `/usr/bin/python3` with the Python standard library. The first game starts [the local server](server/world.py) on `127.0.0.1:43861`. It exits after 15 seconds with no players. To launch a second pilot alongside an existing F5 session, run this from the project folder.
+
+```sh
+/Applications/Godot.app/Contents/MacOS/Godot --path . -- --pilot=2
+```
+
+The server awards ore, verifies interaction distance and commits transfers to SQLite before confirming them. It saves movement every second and on disconnect. For a backup, close both games, wait for the server to stop and copy the entire `~/Library/Application Support/Godot/app_userdata/Astro Void/` folder. Keep the private `pilot-*.key` files with the `server/` folder. The server also snapshots the previous database as `world.sqlite3.bak` on startup.
+
+This is a development world for one Mac. Movement and rock collision still run in Godot with server checks for position, speed and reach. Public hosting, online account authentication and large-scale multiplayer remain future work. Keep the server on loopback. To test the server with temporary databases, run `python3 -B -m unittest discover -s server -v`.
+
 ## Step 1.4.12 · Split, merge and drop stacks
 
 Each bay has one continuous grid of 20 slots. Hold the left mouse button to drag a stack. Move over the other bay's tab to open it, or release on that tab to use its first free slot.
@@ -13,7 +31,7 @@ Each bay has one continuous grid of 20 slots. Hold the left mouse button to drag
 - **Drop** the held stack by releasing over the game world. Left-click the crystals by your boots to pick them up. Nearby drops share a pile.
 - **Cancel** with Esc. Pieces already placed stay where you put them.
 
-Right-click or Control-click a stack without dragging to **Examine**, **Drop one**, or **Drop all**. These actions apply only to that stack. The folded Space Pack shows the total across both bays. Items last for the current play session.
+Right-click or Control-click a stack without dragging to **Examine**, **Drop one**, or **Drop all**. These actions apply only to that stack. The folded Space Pack shows the total across both bays.
 
 ## Step 1.4.10 · Left-click mining
 
@@ -23,7 +41,7 @@ Left-click the tall blue-gray ore rock to mine it. A red X flashes where you cli
 
 Click **Bay A** or **Bay B** in the bottom-right Space Pack. The first piece of lunar ore goes into the selected drawer if it has space. Later hits add to the original stack wherever it is. If you remove it, new ore goes to the first remaining stack. The gold number on each stack shows its quantity and the footer counts occupied slots across both drawers.
 
-Click the **Space Pack** header to fold it down to the latest pickup and its quantity. Click the pack icon to reopen the same drawer. Mining continues while you switch drawers or fold the pack. Items last for the current play session.
+Click the **Space Pack** header to fold it down to the latest pickup and its quantity. Click the pack icon to reopen the same drawer. Mining continues while you switch drawers or fold the pack.
 
 ## Step 1.4.8 · Continuous mining
 

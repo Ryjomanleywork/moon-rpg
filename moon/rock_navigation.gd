@@ -40,8 +40,8 @@ func _connect_point(point: Vector2) -> int:
 	return id
 
 
-func path(start: Vector2, goal: Vector2) -> PackedVector2Array:
-	# Clicking on a rock or too close to it selects the nearest reachable edge.
+func nearest_walkable(goal: Vector2) -> Vector2:
+	# Clicks and saved positions inside a rock use its nearest reachable edge.
 	for outline in _outlines:
 		if Geometry2D.is_point_in_polygon(goal, outline):
 			var closest := outline[0]
@@ -49,8 +49,12 @@ func path(start: Vector2, goal: Vector2) -> PackedVector2Array:
 				var p := Geometry2D.get_closest_point_to_segment(goal, outline[i - 1], outline[i])
 				if p.distance_squared_to(goal) < closest.distance_squared_to(goal):
 					closest = p
-			goal = closest
-			break
+			return closest
+	return goal
+
+
+func path(start: Vector2, goal: Vector2) -> PackedVector2Array:
+	goal = nearest_walkable(goal)
 	if _sweep(start, goal) == null:
 		return PackedVector2Array([goal])
 

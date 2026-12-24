@@ -43,6 +43,14 @@ func is_depleted() -> bool:
 	return has_vein() and not has_ore()
 
 
+func sync_availability(available: bool) -> void:
+	var changed := has_ore() != available
+	_ore_left = int(available)
+	if changed:
+		_build()
+		availability_changed.emit()
+
+
 func take_ore() -> bool:
 	if not has_ore():
 		return false

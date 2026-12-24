@@ -1,6 +1,7 @@
 extends Node3D
 ## Move to a clicked point on the moon or steer directly with WASD.
 
+const MoonClient := preload("res://net/client.gd")
 const Boulder := preload("res://moon/boulder.gd")
 const CameraRig := preload("res://moon/camera_rig.gd")
 const ClickMarker := preload("res://moon/click_marker.gd")
@@ -24,6 +25,7 @@ const STRIKE_RIGHT := 0.22
 const STRIKE_REACH := 1.0
 const STRIKE_TIME := 53.0 / 60.0
 
+var _session: MoonClient
 var _navigation := RockNavigation.new()
 var _click_mesh := TriangleMesh.new()
 var _interactive_faces: Dictionary[int, Boulder] = {}
@@ -84,6 +86,120 @@ func _ready() -> void:
 	_animation.play(&"RESET", 0.0, 0.0)
 	_place_player(Vector2(_player.position.x, _player.position.z))
 	_rig.position = _player.position
+	# Standalone game sessions connect automatically. Isolated scene tests can
+	# still exercise the controls and animation without opening a real profile.
+	if get_tree().current_scene == self:
+		var args := OS.get_cmdline_user_args()
+		var pilot := 2 if "--pilot=2" in args else 1
+		if "--pair" in args:
+			_arrange_window(pilot)
+		_begin_online(pilot)
+
+
+func _arrange_window(pilot: int) -> void:
+	var screen := DisplayServer.screen_get_usable_rect()
+	var width := mini(1280, screen.size.x / 2 - 12)
+	var height := mini(screen.size.y - 60, roundi(width * 9.0 / 16.0))
+	get_window().size = Vector2i(width, height)
+	get_window().position = screen.get_center() + Vector2i(-width - 5 if pilot == 1 else 5, -height / 2)
+
+
+func _begin_online(pilot: int, port := MoonClient.PORT) -> void:
+	_session = MoonClient.new()
+	add_child(_session)
+	_session.received.connect(_on_message)
+	_session.failed.connect(_connection_notice)
+	_connection_notice("Connecting to the moon…")
+	_session.begin(_player, _ground, pilot, port)
+
+
+func _connection_notice(reason: String) -> void:
+	set_process(false)
+	set_process_unhandled_input(false)
+	_rig.set_process_unhandled_input(false)
+	_cancel_route()
+	_pack.hide()
+	_player.hide()
+	_menu.hide()
+	_ore_menu.hide()
+	_message_timer.stop()
+	_message.text = reason
+	_message.show()
+
+
+func _restore_position(state: Dictionary) -> void:
+	var target := Vector2(state.x, state.z).clampf(-LIMIT, LIMIT)
+	_place_player(_navigation.nearest_walkable(target))
+	_player.rotation.y = state.yaw
+	_facing = _player.rotation.y
+	_rig.position = _player.position
+
+
+func _on_message(data: Dictionary) -> void:
+	if data.has("slots") and not _pack.apply_server_pack(data, data.type in ["strike", "taken"]):
+		_connection_notice("Could not load the Space Pack.")
+		return
+	if data.has("piles"):
+		_sync_piles(data.piles)
+	if data.has("available"):
+		$Spire.sync_availability(data.available)
+		if not data.available and _mining_target and _animation.current_animation != &"Mine":
+			_cancel_route()
+			_show_message("The vein is empty.")
+	match data.type:
+		"welcome":
+			get_window().title = "Astro Void · Pilot %d" % _session.pilot_id
+			_restore_position(data)
+			_pack.transfer_requested.connect(_request_transfer)
+			_pack.view_changed.connect(_save_view)
+			_message.hide()
+			_player.show()
+			_pack.show()
+			_rig.set_process_unhandled_input(true)
+			set_process_unhandled_input(true)
+			set_process(true)
+		"correct":
+			_cancel_route()
+			_restore_position(data)
+		"strike":
+			_confirm_strike(data.available)
+		"stop":
+			_cancel_route()
+		"dropped":
+			_confirm_drop(int(data.amount))
+		"taken":
+			_show_message("You pick up lunar ore × %d." % data.amount)
+
+
+func _request_transfer(source: int, destination: int, one: bool) -> void:
+	_session.send({"type": "split" if one else "move_stack", "src": source, "dst": destination})
+
+
+func _save_view(bay: int, folded: bool) -> void:
+	_session.send({"type": "view", "bay": bay, "folded": folded})
+
+
+func _sync_piles(piles: Array) -> void:
+	var previous := {}
+	for pile: OrePile in _drops.get_children():
+		previous[pile.pile_id] = pile
+	for state in piles:
+		var id := int(state.id)
+		var pile: OrePile = previous.get(id)
+		if not pile:
+			var hit := _ground.intersect_ray(Vector3(state.x, 5.0, state.z), Vector3.DOWN)
+			if hit.is_empty():
+				continue
+			pile = OrePile.new()
+			pile.pile_id = id
+			pile.position = hit.position
+			_drops.add_child(pile)
+		pile.amount = int(state.amount)
+		previous.erase(id)
+	for pile in previous.values():
+		if _pickup_target == pile:
+			_cancel_route()
+		pile.free()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -181,11 +297,11 @@ func _start_mining(rock: Boulder) -> void:
 
 
 func _update_strike() -> void:
-	# The animation drives both the hit and the UI, including at low frame rates.
+	# The animation drives the ring. A connected game waits for confirmed hits.
 	if not _mining_target or _animation.current_animation != &"Mine":
 		return
 	var elapsed := _animation.current_animation_position
-	if _strike_pending and elapsed >= STRIKE_TIME:
+	if not _session and _strike_pending and elapsed >= STRIKE_TIME:
 		_strike_pending = false
 		if not _pack.can_store_ore():
 			_stop_mining()
@@ -193,13 +309,17 @@ func _update_strike() -> void:
 			return
 		if _mining_target.take_ore():
 			_pack.store_ore()
-			_chips.restart()
-			if _mining_target.has_ore():
-				_show_message("You collect a piece of lunar ore.")
-			else:
-				_show_message("You collect the last piece of lunar ore. The vein is empty.")
+			_confirm_strike(_mining_target.has_ore())
 	_orbit.update_swing(elapsed, STRIKE_TIME, _animation.current_animation_length,
 			_mining_target.is_depleted())
+
+
+func _confirm_strike(available: bool) -> void:
+	_chips.restart()
+	if available:
+		_show_message("You collect a piece of lunar ore.")
+	else:
+		_show_message("You collect the last piece of lunar ore. The vein is empty.")
 
 
 func _finish_swing(action: StringName) -> void:
@@ -213,6 +333,8 @@ func _finish_swing(action: StringName) -> void:
 
 
 func _stop_mining() -> void:
+	if _session and _mining_target:
+		_session.send({"type": "stop"})
 	_mining_target = null
 	_strike_pending = false
 	_orbit.hide()
@@ -258,15 +380,23 @@ func _drop_ore(slot: int, whole_stack := true) -> void:
 		if goal.distance_to(start) < 0.55:
 			continue
 		var ground := _ground.intersect_ray(Vector3(goal.x, 5.0, goal.y), Vector3.DOWN)
-		if ground.is_empty() or not _pack.remove_ore(slot, amount):
+		if ground.is_empty():
 			return
-		_place_ore(ground.position, amount)
-		if amount == 1:
-			_show_message("You drop one piece of lunar ore.")
-		else:
-			_show_message("You drop %d pieces of lunar ore." % amount)
+		if _session:
+			_session.send_position()
+			_session.send({"type": "drop", "slot": slot, "all": whole_stack, "x": goal.x, "z": goal.y})
+		elif _pack.remove_ore(slot, amount):
+			_place_ore(ground.position, amount)
+			_confirm_drop(amount)
 		return
 	_show_message("There's no room to drop ore here.")
+
+
+func _confirm_drop(amount: int) -> void:
+	if amount == 1:
+		_show_message("You drop one piece of lunar ore.")
+	else:
+		_show_message("You drop %d pieces of lunar ore." % amount)
 
 
 func _place_ore(point: Vector3, amount: int) -> void:
@@ -312,6 +442,10 @@ func _take_ore(point: Vector2, pile: OrePile) -> void:
 
 
 func _collect(pile: OrePile) -> void:
+	if _session:
+		_session.send_position()
+		_session.send({"type": "take", "id": pile.pile_id})
+		return
 	if _pack.store_ore(pile.amount):
 		_show_message("You pick up lunar ore × %d." % pile.amount)
 		pile.free()
@@ -382,6 +516,9 @@ func _process(delta: float) -> void:
 		_orbit.begin(_mining_target)
 		_strike_pending = true
 		_animation.play(&"Mine", 0.10)
+		if _session:
+			_session.send_position()
+			_session.send({"type": "mine"})
 
 	# Keep the player centered horizontally and soften height changes at crater rims.
 	_rig.position.x = _player.position.x

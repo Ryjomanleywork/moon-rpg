@@ -22,6 +22,29 @@ func _init() -> void:
 	_slots.resize(CAPACITY)
 
 
+func restore_slots(slots: Array, primary: int) -> bool:
+	if slots.size() != CAPACITY or primary < -1 or primary >= CAPACITY:
+		return false
+	# Validate the whole pack before replacing it. add() would merge split stacks.
+	var restored: Array[Stack] = []
+	for amount in slots:
+		if not (amount is int or amount is float) or not is_finite(amount) \
+				or amount < 0 or amount > 9007199254740991 or amount != floor(amount):
+			return false
+		if amount == 0:
+			restored.append(null)
+			continue
+		var stack := Stack.new(LUNAR_ORE)
+		stack.amount = int(amount)
+		restored.append(stack)
+	if primary == -1 and restored.count(null) != CAPACITY:
+		return false
+	if primary >= 0 and not restored[primary]:
+		return false
+	_slots = restored
+	return true
+
+
 func item_at(slot: int) -> StringName:
 	if slot < 0 or slot >= CAPACITY or not _slots[slot]:
 		return &""

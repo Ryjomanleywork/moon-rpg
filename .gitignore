@@ -9,5 +9,10 @@ builds/
 .DS_Store
 Thumbs.db
 
+# Local moon server and pilot identities
+__pycache__/
+*.sqlite3*
+*.key
+
 # Blender backups
 *.blend[0-9]*
