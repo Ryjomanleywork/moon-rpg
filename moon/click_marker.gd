@@ -1,40 +1,74 @@
 extends Node2D
-## A fixed-size pixel X anchored to the reachable spot on the ground.
+## Short screen-space confirmation of the most recent press.
 
-const LIFETIME := 0.42
-const COLORS := {
-	"#": Color("071932"),
-	"s": Color("1861dc"),
-	"b": Color("39abff"),
-	"h": Color("a1e4ff"),
-}
-const PIXELS := [
-	".##.....##.",
-	"#hb#...#bh#",
-	"#sbh#.#hbs#",
-	".#sbh#hbs#.",
-	"..#sbhbs#..",
-	"...#bbb#...",
-	"..#hbsbh#..",
-	".#hbs#sbh#.",
-	"#hbs#.#sbh#",
-	"#bs#...#sb#",
-	".##.....##.",
+enum Kind { WALK, INTERACT }
+
+const WALK_COLOR := Color("1ec5ff")
+const INTERACT_COLOR := Color("ff1b1e")
+const FRAME_SECONDS := 0.1
+
+# Each 16x16 frame mirrors this top-left quarter. # is the outline, x the fill.
+const FRAMES := [
+	[
+		"........",
+		"........",
+		"........",
+		"....##..",
+		"...#xx#.",
+		"....#xx#",
+		".....#xx",
+		"......#x",
+	],
+	[
+		"........",
+		"..##....",
+		".#xx#...",
+		"..#xx#..",
+		"..#xxx#.",
+		"...#xxx#",
+		"....#xxx",
+		".....##x",
+	],
+	[
+		"........",
+		"..##....",
+		".#xx#...",
+		"..#xx#..",
+		"..#xxx#.",
+		"...#x#..",
+		"....#...",
+		"........",
+	],
+	[
+		"........",
+		"..##....",
+		".#xx#...",
+		"..##....",
+		"........",
+		"........",
+		"........",
+		"........",
+	],
 ]
 
-var _target: Vector3
+var _color := WALK_COLOR
+var _frame := 0
 var _elapsed := 0.0
+var _just_pressed := false
 
 
 func _ready() -> void:
 	clear()
 
 
-func flash(target: Vector3) -> void:
-	_target = target
+func flash(screen_position: Vector2, kind: Kind = Kind.WALK) -> void:
+	position = screen_position.round()
+	_color = INTERACT_COLOR if kind == Kind.INTERACT else WALK_COLOR
 	_elapsed = 0.0
-	self_modulate.a = 1.0
-	_project_target()
+	_frame = 0
+	_just_pressed = true
+	show()
+	queue_redraw()
 	set_process(true)
 
 
@@ -44,24 +78,27 @@ func clear() -> void:
 
 
 func _process(delta: float) -> void:
-	_elapsed += delta
-	if _elapsed >= LIFETIME:
-		clear()
+	# The first delta covers time before the press. Start the clock on this draw.
+	if _just_pressed:
+		_just_pressed = false
 		return
-	self_modulate.a = 1.0 - smoothstep(0.24, LIFETIME, _elapsed)
-	_project_target()
-
-
-func _project_target() -> void:
-	var camera := get_viewport().get_camera_3d()
-	visible = not camera.is_position_behind(_target)
-	if visible:
-		position = camera.unproject_position(_target).round()
+	_elapsed += delta
+	# Allow for floating-point rounding at exact frame boundaries.
+	var next := floori(_elapsed / FRAME_SECONDS + 0.000001)
+	if next >= FRAMES.size():
+		clear()
+	elif next != _frame:
+		_frame = next
+		queue_redraw()
 
 
 func _draw() -> void:
-	for y in PIXELS.size():
-		for x in PIXELS[y].length():
-			var pixel: String = PIXELS[y][x]
-			if pixel != ".":
-				draw_rect(Rect2(x * 2 - 11, y * 2 - 11, 2, 2), COLORS[pixel])
+	for y in 8:
+		for x in 8:
+			var pixel: String = FRAMES[_frame][y][x]
+			if pixel == ".":
+				continue
+			var color := Color.BLACK if pixel == "#" else _color
+			for px in [x - 8, 7 - x]:
+				for py in [y - 8, 7 - y]:
+					draw_rect(Rect2(px, py, 1, 1), color)

@@ -37,7 +37,6 @@ func _ready() -> void:
 
 	# Use this frame's camera yaw, even while turning and walking together.
 	process_priority = _rig.process_priority + 1
-	_marker.process_priority = process_priority + 1
 	_animation.process_priority = process_priority + 1
 	_animation.play(&"RESET", 0.0, 0.0)
 	_place_player(Vector2(_player.position.x, _player.position.z))
@@ -66,11 +65,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var goal := Vector2(hit.position.x, hit.position.z).clampf(-LIMIT, LIMIT)
 	_route = _navigation.path(Vector2(_player.position.x, _player.position.z), goal)
-	# The final point may be on the edge of a rock or at the map boundary.
+	# Confirm the press even when a rock or map edge shifts the destination.
 	if not _route.is_empty():
-		var destination := _ground_at(_route[-1])
-		if not destination.is_empty():
-			_marker.flash(to_global(destination.position))
+		_marker.flash(event.position)
 	get_viewport().set_input_as_handled()
 
 
@@ -136,12 +133,8 @@ func _update_walk(moving: bool) -> void:
 		_animation.play(&"RESET", 0.10, 0.0)
 
 
-func _ground_at(point: Vector2) -> Dictionary:
-	# Sample the actual triangles, including the sloping sides of both craters.
-	return _ground.intersect_ray(Vector3(point.x, 5.0, point.y), Vector3.DOWN)
-
-
 func _place_player(point: Vector2) -> void:
-	var hit := _ground_at(point)
+	# Sample the actual triangles, including the sloping sides of both craters.
+	var hit := _ground.intersect_ray(Vector3(point.x, 5.0, point.y), Vector3.DOWN)
 	if not hit.is_empty():
 		_player.position = hit.position - Vector3.UP * BOOT_INSET
