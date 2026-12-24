@@ -102,7 +102,7 @@ func used_slots() -> int:
 
 func can_add(item: StringName) -> bool:
 	if item in PICKS:
-		return used_slots() < CAPACITY and slot_of(item) < 0
+		return used_slots() < CAPACITY and (item != LUNAR_PICK or slot_of(item) < 0)
 	return not item.is_empty() and (used_slots() < CAPACITY or slot_of(item) >= 0)
 
 
@@ -110,7 +110,9 @@ func add(item: StringName, bay: int, amount := 1, preferred := -1) -> bool:
 	if amount <= 0 or (item in PICKS and amount != 1) or not can_add(item) or bay not in [0, 1]:
 		return false
 	# New ore keeps going to the original stack after a player splits pieces off.
-	var slot := preferred if item_at(preferred) == item else slot_of(item)
+	var slot := -1
+	if item not in PICKS:
+		slot = preferred if item_at(preferred) == item else slot_of(item)
 	if slot == -1:
 		slot = first_empty(bay)
 		if slot == -1:
@@ -125,6 +127,8 @@ func move_stack(source: int, destination: int) -> bool:
 	if count_at(source) == 0 or source == destination or destination < 0 or destination >= CAPACITY:
 		return false
 	if item_at(destination) == item_at(source):
+		if item_at(source) in PICKS:
+			return false
 		_slots[destination].amount += count_at(source)
 		_slots[source] = null
 	else:
@@ -140,7 +144,7 @@ func place_one(source: int, destination: int) -> bool:
 	var item := item_at(source)
 	if not _slots[destination]:
 		_slots[destination] = Stack.new(item)
-	elif item_at(destination) != item:
+	elif item in PICKS or item_at(destination) != item:
 		return false
 	_slots[destination].amount += 1
 	return remove_at(source, 1)

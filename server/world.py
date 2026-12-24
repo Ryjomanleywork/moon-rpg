@@ -127,9 +127,11 @@ class Player:
         return dict(x=self.x, z=self.z, yaw=self.yaw)
 
     def add(self, amount, item=LUNAR):
-        if item in PICKAXES and (amount != 1 or self.owns(item)):
+        if item == STARTER or (item in PICKAXES and amount != 1):
             return False
-        if item not in self.preferred:
+        # A pick always needs its own slot. Only ore and bars receive more
+        # units in an existing stack.
+        if item in PICKAXES or item not in self.preferred:
             if 0 not in self.slots:
                 return False
             first = self.bay * BAY_SIZE
@@ -157,6 +159,8 @@ class Player:
         if not slot(src) or not slot(dst) or src == dst or not self.slots[src]:
             return False
         item, other = self.items[src], self.items[dst]
+        if item in PICKAXES and item == other:
+            return False
         if other and other != item:
             if one:
                 return False
@@ -185,13 +189,10 @@ class Player:
     def stop_refining(self):
         self.product = self.desk = self.next_bar = None
 
-    def owns(self, item):
-        return self.equipped == item or item in self.preferred
-
     def inputs(self, costs, product):
         # Plan across both bays before spending anything. Use small stacks
         # first so a full pack can reuse a slot emptied by the recipe.
-        space = product in self.preferred or 0 in self.slots
+        space = 0 in self.slots or (product not in PICKAXES and product in self.preferred)
         inputs = []
         for kind, need in costs.items():
             stacks = sorted((self.slots[i], i) for i, item in enumerate(self.items) if item == kind)
@@ -223,8 +224,6 @@ class Player:
         recipe = PICKAXES.get(product) if isinstance(product, str) else None
         if not recipe or "cost" not in recipe:
             return "recipe", []
-        if self.owns(product):
-            return "owned", []
         if skill_progress(self.mining_xp)["level"] < recipe["level"]:
             return "level", []
         return self.inputs(recipe["cost"], product)
@@ -341,7 +340,7 @@ class World:
         for index, item, amount, receiving in self.db.execute(
                 "SELECT slot,item,amount,receiving FROM inventory WHERE owner=?", (p.id,)):
             if item in PICKAXES:
-                if amount != 1 or p.owns(item):
+                if amount != 1 or (item == STARTER and (p.equipped == STARTER or STARTER in p.items)):
                     raise ValueError("Invalid saved pickaxe")
             elif item not in (LUNAR, IRON) and item not in RECIPES:
                 raise ValueError("Unsupported item in saved inventory")
@@ -451,15 +450,22 @@ class World:
 
     def equip(self, p, src, item):
         # Match both slot and identity. A repeated click cannot swap back.
-        if (not slot(src) or p.items[src] != item or not isinstance(item, str)
+        if (not slot(src) or p.items[src] != item or not isinstance(item, str) or item == p.equipped
                 or item not in PICKAXES or skill_progress(p.mining_xp)["level"] < PICKAXES[item]["level"]):
             p.send("equip_denied", **p.pack(), equipped=p.equipped)
             return
         p.stop_mining()
         with self.db:
-            del p.preferred[item]
-            p.items[src], p.equipped = p.equipped, item
-            p.preferred[p.items[src]] = src
+            # Removing one copy retains the receiving slot for any spares.
+            was_primary = p.primary == src
+            p.remove(src, 1)
+            old, p.equipped = p.equipped, item
+            p.items[src], p.slots[src] = old, 1
+            if was_primary:
+                p.primary = src
+                p.preferred[old] = src
+            else:
+                p.preferred.setdefault(old, src)
             self.checkpoint(p, True)
         p.send("equipped", **p.pack(), equipped=p.equipped)
 
@@ -470,11 +476,11 @@ class World:
         if not on_moon(x, z) or math.hypot(x - p.x, z - p.z) > 1.05:
             return
         item = p.items[src]
-        if item in PICKAXES:
-            return  # The pilot keeps both tools during this playtest.
+        if item == STARTER:
+            return
         n = p.slots[src] if msg["all"] else 1
         nearby = next((a for a in self.piles() if math.hypot(a["x"] - x, a["z"] - z) < 0.45), None)
-        if nearby and nearby["item"] != item:
+        if nearby and (nearby["item"] != item or item in PICKAXES):
             p.send("blocked")
             return
         with self.db:

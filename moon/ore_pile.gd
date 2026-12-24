@@ -1,15 +1,32 @@
 extends MeshInstance3D
-## Small, recoverable clusters of loose ore. They never block movement.
+## Recoverable items on the ground. They never block movement.
 
 const CENTER := Vector3.UP * 0.14
 const RADIUS := 0.27
 const Cargo := preload("res://pack/cargo.gd")
+const Pickaxe := preload("res://characters/pickaxe.gd")
 var item := Cargo.LUNAR_ORE
 var pile_id := 0
 var amount := 0
 
 
+func lay_pickaxe(source: Mesh, normal: Vector3) -> void:
+	# Reuse the hand model without its skeleton. Undo the character's 26°
+	# stance, lay the head flat, then align it with the local slope.
+	var pick := MeshInstance3D.new()
+	pick.mesh = source
+	var flat := Basis(Vector3.BACK, PI / 2) * Basis(Vector3.UP, deg_to_rad(26))
+	# The handle is thinner than the head. Tip it down until both touch.
+	flat = Basis(Vector3.RIGHT, deg_to_rad(-2.6)) * flat
+	pick.basis = Basis(Quaternion(Vector3.UP, normal.normalized())) * Basis(Vector3.UP, -0.7) * flat
+	pick.position = normal * 0.054 - pick.basis * source.get_aabb().get_center()
+	Pickaxe.fit(pick, Cargo.ITEMS.find_key(item))
+	add_child(pick)
+
+
 func _ready() -> void:
+	if item in Cargo.PICKS:
+		return
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	if item in [Cargo.LUNAR_BAR, Cargo.IRON_BAR]:

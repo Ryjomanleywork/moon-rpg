@@ -33,10 +33,10 @@ func _run() -> void:
 	slots.resize(Cargo.CAPACITY)
 	slots.fill(0)
 	items.resize(Cargo.CAPACITY)
-	slots[3] = 4
+	slots[3] = 8
 	items[3] = "lunar_bar"
-	slots[22] = 3
-	items[22] = "meteoric_iron_bar"
+	slots[21] = 6
+	items[21] = "meteoric_iron_bar"
 	var state := {"slots": slots, "items": items, "primary": 3}
 	var welcome := state.duplicate(true)
 	welcome.merge({
@@ -67,18 +67,18 @@ func _run() -> void:
 	_check(not panel._craft.disabled, "Count bars in both bays.")
 	_click(panel._craft.get_global_rect().get_center())
 	_check(session.sent.back() == {"type": "craft", "product": "impact_pickaxe"}, "Request one pick.")
-	_check(panel._craft.disabled and pack.ore_count(Cargo.LUNAR_BAR) == 4, "Wait for the server.")
+	_check(panel._craft.disabled and pack.ore_count(Cargo.LUNAR_BAR) == 8, "Wait for the server.")
 	moon._on_message({"type": "craft_denied", "reason": "full"})
 	_check(not panel._craft.disabled, "A rejected craft can be retried.")
 	_click(panel._craft.get_global_rect().get_center())
 	state.merge({"type": "crafted", "product": "impact_pickaxe", "primary": 22}, true)
-	slots[3] = 0
-	items[3] = null
+	slots[3] = 4
+	slots[21] = 3
 	slots[22] = 1
 	items[22] = "impact_pickaxe"
 	moon._on_message(state)
 	_check(pack._case.visible and pack._bay == 1, "Reveal the new tool's bay.")
-	_check(pack.equipped == Cargo.LUNAR_PICK and panel._craft.disabled, "Keep the current tool.")
+	_check(pack.equipped == Cargo.LUNAR_PICK and not panel._craft.disabled, "Craft again with one in the pack.")
 	var point := pack.global_position + pack._slot_rect(22).get_center()
 	_click(point)
 	_check(session.sent.back() == {"type": "equip", "item": "impact_pickaxe", "slot": 22},
@@ -90,6 +90,18 @@ func _run() -> void:
 	_check(pack.cargo.item_at(22) == Cargo.LUNAR_PICK and is_equal_approx(moon._swing_speed, 1.2),
 			"The old pick is still in the pack and swing rate is 20% higher.")
 	_check(moon._pickaxe.get_surface_override_material(2) != null, "Change this pilot's pick head.")
+	_check(not panel._craft.disabled, "Craft again with one equipped.")
+	_click(panel._craft.get_global_rect().get_center())
+	_check(session.sent.back().type == "craft", "Request another pickaxe.")
+	state.type = "crafted"
+	state.primary = 21
+	slots[3] = 0
+	items[3] = null
+	slots[21] = 1
+	items[21] = "impact_pickaxe"
+	moon._on_message(state)
+	_check(panel._craft.disabled and pack.equipped == Cargo.IMPACT_PICK, "Out of bars, equipment unchanged.")
+	_check(pack.ore_count(Cargo.IMPACT_PICK) == 1 and pack.ore_count(Cargo.LUNAR_PICK) == 1, "A separate spare.")
 	_click(point, MOUSE_BUTTON_RIGHT)
 	await process_frame
 	var equip := moon._ore_menu.get_node("Rows/Equip") as Button
@@ -101,6 +113,24 @@ func _run() -> void:
 	moon._on_message(state)
 	_check(moon._pickaxe.get_surface_override_material(2) == null and moon._swing_speed == 1.0,
 			"The starter restores its own materials and swing rate.")
+	_check(pack.ore_count(Cargo.IMPACT_PICK) == 2 and not pack.cargo.move_stack(21, 22)
+			and not pack.cargo.place_one(22, 21), "Identical picks cannot merge or split into one slot.")
+	_click(point, MOUSE_BUTTON_RIGHT)
+	await process_frame
+	var drop := moon._ore_menu.get_node("Rows/Drop") as Button
+	_check(drop.is_visible_in_tree() and not moon._ore_menu.get_node("Rows/DropAll").visible,
+			"Offer a single drop for crafted tools.")
+	_click(drop.get_global_rect().get_center())
+	_check(session.sent.back().type == "drop" and session.sent.back().slot == 22, "Drop the chosen copy.")
+	moon._session = null
+	moon._drop_ore(21)
+	moon._drop_ore(22)
+	_check(moon._drops.get_child_count() == 2, "Dropped pickaxes stay separate.")
+	for pile in moon._drops.get_children():
+		_check(pile.amount == 1 and pile.item == Cargo.IMPACT_PICK, "Each ground item holds one pickaxe.")
+		moon._take_ore(Vector2.ZERO, pile)
+	_check(pack.ore_count(Cargo.IMPACT_PICK) == 2 and pack.cargo.used_slots() == 2, "Recover both separately.")
+	moon._session = session
 	_click(panel._close.get_global_rect().get_center())
 	_check(not panel.visible and not moon._desk, "Close the bench.")
 	quit(_failures)

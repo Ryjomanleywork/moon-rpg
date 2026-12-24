@@ -46,10 +46,6 @@ func refresh() -> void:
 		_status = "Workbench offline"
 	elif _pending:
 		_status = "Fabricating…"
-	elif _pack.equipped == Cargo.IMPACT_PICK:
-		_status = "Equipped"
-	elif _pack.ore_count(Cargo.IMPACT_PICK) > 0:
-		_status = "Already in Space Pack"
 	elif _level < _recipe.level:
 		_status = "Requires Mining level %d" % _recipe.level
 	else:

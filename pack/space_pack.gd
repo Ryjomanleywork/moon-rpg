@@ -266,7 +266,7 @@ func _release_stack(point: Vector2) -> void:
 		return
 	_drag_to(point)
 	if _outside and get_viewport_rect().has_point(global_position + point):
-		if cargo.item_at(_source) not in Cargo.PICKS:
+		if cargo.item_at(_source) != Cargo.LUNAR_PICK:
 			ore_drop_requested.emit(_source)
 		_end_drag()
 		return
@@ -341,7 +341,9 @@ func _draw() -> void:
 		if label == "Bay empty" or slot == _hover or (_hover < 0 and slot == _latest):
 			label = item
 			if item in Cargo.PICKS:
-				label = "Click to equip" if slot == _hover else ("Impact Alloy" if item == Cargo.IMPACT_PICK else "Lunar pickaxe")
+				label = "Impact Alloy" if item == Cargo.IMPACT_PICK else "Lunar pickaxe"
+				if slot == _hover and item != equipped:
+					label = "Click to equip"
 		if slot == _source and _ghost.visible:
 			draw_rect(rect.grow(-1), Color(GOLD, 0.55), false, 2)
 		else:
@@ -349,18 +351,24 @@ func _draw() -> void:
 
 	# The player can watch another bay without losing track of an incoming stack.
 	if _ghost.visible:
+		var item := cargo.item_at(_source)
 		if _outside:
-			label = "Keep pickaxe" if cargo.item_at(_source) in Cargo.PICKS else "Drop stack"
+			match item:
+				Cargo.LUNAR_PICK: label = "Keep starter"
+				Cargo.IMPACT_PICK: label = "Drop pickaxe"
+				_: label = "Drop stack"
+		elif item in Cargo.PICKS and (_destination < 0 or cargo.item_at(_destination) == item):
+			label = "Keep pickaxe"
 		elif _destination < 0 or _destination == _source:
 			label = "Return stack"
 		elif _destination == _last_placed:
 			label = "Keep split"
-		elif cargo.item_at(_destination) == cargo.item_at(_source):
+		elif cargo.item_at(_destination) == item:
 			label = "Merge stacks"
 		elif cargo.count_at(_destination) > 0:
 			label = "Swap stacks"
 		else:
-			label = "Move pickaxe" if cargo.item_at(_source) in Cargo.PICKS else "Move stack"
+			label = "Move pickaxe" if item in Cargo.PICKS else "Move stack"
 	elif _latest >= 0 and _latest / Cargo.BAY_SIZE != _bay and _flash > 0.0:
 		label = "+1 in " + _tabs[_latest / Cargo.BAY_SIZE].text
 	var pixels := 19 if FONT.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x > 131 else 22

@@ -15,7 +15,7 @@ The new pickaxe goes into your Space Pack. Click it or right-click and choose **
 | Lunar | 1 | 1.50 s |
 | Impact Alloy | 3 | 1.25 s |
 
-For this playtest each pilot can own one of each pickaxe. You can move the spare between bays. Both tools stay with your pilot and cannot be dropped. The server saves your choice and other pilots can see which pickaxe you use.
+You can craft another Impact Alloy pickaxe while carrying or using one. Each copy takes one slot. Right-click a crafted pickaxe and choose **Drop**, or drag it out of the pack. Any nearby pilot can click it to pick it up. Mining level 3 is required to equip it. Your starter Lunar pickaxe always stays with you. The server saves your tools and other pilots can see which one you use.
 
 ## Step 1.5.1 · Refining
 

@@ -228,13 +228,15 @@ func _on_message(data: Dictionary) -> void:
 		"crafted":
 			_fabrication.finish()
 			_pack.reveal_pickaxe()
-			_show_message("Click your new Impact Alloy pickaxe in the Space Pack to equip it.")
+			if _pack.equipped == Cargo.IMPACT_PICK:
+				_show_message("Impact Alloy pickaxe crafted. %d in your Space Pack." % _pack.ore_count(Cargo.IMPACT_PICK))
+			else:
+				_show_message("Click your new Impact Alloy pickaxe in the Space Pack to equip it.")
 		"craft_denied":
 			_fabrication.finish()
 			match data.reason:
 				"full": _show_message("Make room in your Space Pack for a pickaxe.")
 				"materials": _show_message("You need more bars.")
-				"owned": _show_message("You already have this pickaxe.")
 				"level": _show_message("This pickaxe requires Mining level 3.")
 				_:
 					_cancel_route()
@@ -275,11 +277,11 @@ func _on_message(data: Dictionary) -> void:
 				_cancel_route()
 			_show_message("Your Space Pack is full.")
 		"blocked":
-			_show_message("There's no room to drop ore here.")
+			_show_message("There's no room to drop that here.")
 		"dropped":
 			_confirm_drop(int(data.amount), Cargo.ITEMS[data.item])
 		"taken":
-			_show_message("You pick up %s × %d." % [Cargo.ITEMS[data.item].to_lower(), data.amount])
+			_confirm_pickup(Cargo.ITEMS[data.item], int(data.amount))
 
 
 func _sync_vein(state: Dictionary) -> void:
@@ -315,6 +317,8 @@ func _sync_piles(piles: Array) -> void:
 			pile.pile_id = id
 			pile.item = Cargo.ITEMS[state.item]
 			pile.position = hit.position
+			if pile.item in Cargo.PICKS:
+				pile.lay_pickaxe(_pickaxe.mesh, hit.normal)
 			_drops.add_child(pile)
 		pile.amount = int(state.amount)
 		previous.erase(id)
@@ -405,9 +409,17 @@ func _equip_selected() -> void:
 func _equip(slot: int) -> void:
 	var item := _pack.cargo.item_at(slot)
 	if _session and item in Cargo.PICKS:
+		if item == _pack.equipped:
+			_show_message("%s already equipped." % item)
+			return
+		var key: String = Cargo.ITEMS.find_key(item)
+		var required: int = _pickaxes[key].level
+		if _mining_hud.level < required:
+			_show_message("You need Mining level %d to equip this pickaxe." % required)
+			return
 		if _mining_target:
 			_cancel_route()
-		_session.send({"type": "equip", "slot": slot, "item": Cargo.ITEMS.find_key(item)})
+		_session.send({"type": "equip", "slot": slot, "item": key})
 
 
 func _begin_refining(product: String) -> void:
@@ -585,8 +597,9 @@ func _refresh_ore_count() -> void:
 		return
 	var item := _pack.cargo.item_at(_ore_slot)
 	var tool := item in Cargo.PICKS
-	$OreMenu/Rows/Equip.visible = tool
-	$OreMenu/Rows/Drop.visible = not tool
+	$OreMenu/Rows/Equip.visible = tool and item != _pack.equipped
+	$OreMenu/Rows/Drop.visible = item != Cargo.LUNAR_PICK
+	$OreMenu/Rows/Drop.text = "Drop" if tool else "Drop one"
 	$OreMenu/Rows/DropAll.visible = not tool
 	$OreMenu/Rows/Heading.text = item if tool else "%s × %d" % [item, _pack.cargo.count_at(_ore_slot)]
 
@@ -612,7 +625,7 @@ func _drop_selected_ore(whole_stack: bool) -> void:
 
 func _drop_ore(slot: int, whole_stack := true) -> void:
 	var item := _pack.cargo.item_at(slot)
-	if item.is_empty():
+	if item.is_empty() or item == Cargo.LUNAR_PICK:
 		return
 	var amount := _pack.cargo.count_at(slot) if whole_stack else 1
 	# Aim just to the left of the boots in camera space. Try another side at a wall.
@@ -629,21 +642,24 @@ func _drop_ore(slot: int, whole_stack := true) -> void:
 			_session.send_position()
 			_session.send({"type": "drop", "slot": slot, "all": whole_stack, "x": goal.x, "z": goal.y})
 		elif _pack.remove_ore(slot, amount):
-			_place_ore(ground.position, amount, item)
+			_place_ore(ground.position, amount, item, ground.normal)
 			_confirm_drop(amount, item)
 		return
-	_show_message("There's no room to drop ore here.")
+	_show_message("There's no room to drop that here.")
 
 
 func _blocked_drop(goal: Vector2, item: StringName) -> bool:
 	for pile: OrePile in _drops.get_children():
-		if pile.item != item and Vector2(pile.position.x, pile.position.z).distance_to(goal) < 0.55:
+		var can_merge := pile.item == item and item not in Cargo.PICKS
+		if not can_merge and Vector2(pile.position.x, pile.position.z).distance_to(goal) < 0.55:
 			return true
 	return false
 
 
 func _confirm_drop(amount: int, item: StringName) -> void:
-	if item in [Cargo.LUNAR_BAR, Cargo.IRON_BAR]:
+	if item in Cargo.PICKS:
+		_show_message("You drop an Impact Alloy pickaxe.")
+	elif item in [Cargo.LUNAR_BAR, Cargo.IRON_BAR]:
 		_show_message("You drop %d %s%s." % [amount, item.to_lower(), "" if amount == 1 else "s"])
 	elif amount == 1:
 		_show_message("You drop one piece of %s." % item.to_lower())
@@ -651,15 +667,17 @@ func _confirm_drop(amount: int, item: StringName) -> void:
 		_show_message("You drop %d pieces of %s." % [amount, item.to_lower()])
 
 
-func _place_ore(point: Vector3, amount: int, item := Cargo.LUNAR_ORE) -> void:
+func _place_ore(point: Vector3, amount: int, item := Cargo.LUNAR_ORE, normal := Vector3.UP) -> void:
 	for pile: OrePile in _drops.get_children():
-		if pile.item == item and pile.position.distance_to(point) < 0.45:
+		if item not in Cargo.PICKS and pile.item == item and pile.position.distance_to(point) < 0.45:
 			pile.amount += amount
 			return
 	var pile := OrePile.new()
 	pile.item = item
 	pile.position = point
 	pile.amount = amount
+	if item in Cargo.PICKS:
+		pile.lay_pickaxe(_pickaxe.mesh, normal)
 	_drops.add_child(pile)
 
 
@@ -673,7 +691,8 @@ func _pick_ore(point: Vector2, hit: Dictionary) -> OrePile:
 	for pile: OrePile in _drops.get_children():
 		var center := pile.position + OrePile.CENTER
 		var closest := Geometry3D.get_closest_point_to_segment(center, origin, surface)
-		if closest.distance_to(center) < OrePile.RADIUS and origin.distance_to(center) < distance:
+		var radius := 0.43 if pile.item in Cargo.PICKS else OrePile.RADIUS
+		if closest.distance_to(center) < radius and origin.distance_to(center) < distance:
 			nearest = pile
 			distance = origin.distance_to(center)
 	return nearest
@@ -700,10 +719,17 @@ func _collect(pile: OrePile) -> void:
 		_session.send({"type": "take", "id": pile.pile_id})
 		return
 	if _pack.store_ore(pile.amount, pile.item):
-		_show_message("You pick up %s × %d." % [pile.item.to_lower(), pile.amount])
+		_confirm_pickup(pile.item, pile.amount)
 		pile.free()
 	else:
 		_show_message("Your Space Pack is full.")
+
+
+func _confirm_pickup(item: StringName, amount: int) -> void:
+	if item in Cargo.PICKS:
+		_show_message("You pick up an Impact Alloy pickaxe.")
+	else:
+		_show_message("You pick up %s × %d." % [item.to_lower(), amount])
 
 
 func _show_message(text: String) -> void:
