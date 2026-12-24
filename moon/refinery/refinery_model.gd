@@ -22,6 +22,7 @@ const HALF_WIDTH := 6.3
 const HALF_DEPTH := 5.0
 const DOOR := 1.8
 const WALL := 0.65
+const CORNER_INSET := 0.90
 const PLANT := Rect2(-2.85, -2.32, 5.7, 2.32)
 const MOUTH := 1.42
 
@@ -116,19 +117,36 @@ static func sill() -> ArrayMesh:
 	return m.finish()
 
 
+## One post shared by this wall and the next, clockwise from the entrance.
+static func corner(side: int) -> ArrayMesh:
+	var m := Metal.new()
+	var sx := 1 if side < 2 else -1
+	var sz := 1 if side == 0 or side == 3 else -1
+	var inset := (CORNER_INSET - 0.18) / 2
+	var width := CORNER_INSET + 0.18
+	var p := Vector3(sx * (HALF_WIDTH - inset), 0, sz * (HALF_DEPTH - inset))
+	m.box(p + Vector3.UP * 1.97, Vector3(width, 2.96, width), STEEL, 0.115)
+	m.box(p + Vector3.UP * 0.88, Vector3(width + 0.07, 0.69, width + 0.07), IRON, 0.13)
+	m.box(p + Vector3.UP * 2.99, Vector3(width + 0.07, 0.51, width + 0.07), IRON, 0.13)
+	m.box(p + Vector3(sx * width / 2, 1.94, 0), Vector3(0.10, 1.66, 0.25), RIM, 0.04)
+	m.box(p + Vector3(0, 1.94, sz * width / 2), Vector3(0.25, 1.66, 0.10), RIM, 0.04)
+	return m.finish()
+
+
 static func wall(side: int) -> ArrayMesh:
 	var m := Metal.new()
 	m.basis = Basis(Vector3.UP, side * PI / 2)
 	var z := HALF_DEPTH if side % 2 == 0 else HALF_WIDTH
-	var half := HALF_WIDTH if side % 2 == 0 else HALF_DEPTH
+	# Bury the ends inside the post so the cutaway never exposes overlapping faces.
+	var half := (HALF_WIDTH if side % 2 == 0 else HALF_DEPTH) - CORNER_INSET + 0.06
 	var gap := DOOR if side == 0 else 0.0
 	var span := half - gap
 	var x := (half + gap) / 2
 	for s: int in [-1, 1]:
 		m.box(Vector3(s * x, 1.93, z - 0.325), Vector3(span, 2.89, 0.59), IRON, 0.052)
 		m.box(Vector3(s * x, 3.10, z - 0.32), Vector3(span - 0.02, 0.49, 0.73), OXIDE)
-		m.box(Vector3(s * x, 3.18, z - 0.32), Vector3(span, 0.27, 0.78), ORANGE)
-		m.box(Vector3(s * x, 2.78, z - 0.32), Vector3(span, 0.095, 0.73), IVORY)
+		m.box(Vector3(s * x, 3.18, z - 0.32), Vector3(span - 0.08, 0.27, 0.78), ORANGE)
+		m.box(Vector3(s * x, 2.78, z - 0.32), Vector3(span - 0.06, 0.095, 0.73), IVORY)
 		var bays := 1 if side == 0 else 2
 		for i in bays:
 			var width := span / bays
@@ -159,13 +177,11 @@ static func wall(side: int) -> ArrayMesh:
 					m.pipe(Vector3(px - width * 0.46, y, z - 0.78), Vector3(px + width * 0.46, y, z - 0.78),
 							0.118, COPPER if j == 0 else RIM)
 					m.box(Vector3(px, y, z - 0.78), Vector3(0.13, 0.32, 0.31), IRON)
-		for px in [half - 0.35, gap + 0.25]:
-			# Separate the beam caps from the wall top and adjacent corner cap.
-			var top := 3.45 if side % 2 == 0 else 3.41
-			m.box(Vector3(s * px, (top + 0.49) / 2, z - 0.32), Vector3(0.47, top - 0.49, 1.0), STEEL, 0.135)
-			m.box(Vector3(s * px, 1.84, z + 0.17), Vector3(0.25, 2.34, 0.10), RIM, 0.04)
-			m.box(Vector3(s * px, 0.88, z + 0.13), Vector3(0.52, 0.69, 0.31), IRON, 0.09)
-			m.box(Vector3(s * px, 2.99, z + 0.14), Vector3(0.5, 0.51, 0.24), IRON)
+		var post_x := s * (gap + 0.25)
+		m.box(Vector3(post_x, 1.97, z - 0.32), Vector3(0.47, 2.96, 1.0), STEEL, 0.135)
+		m.box(Vector3(post_x, 1.84, z + 0.17), Vector3(0.25, 2.34, 0.10), RIM, 0.04)
+		m.box(Vector3(post_x, 0.88, z + 0.13), Vector3(0.52, 0.69, 0.31), IRON, 0.09)
+		m.box(Vector3(post_x, 2.99, z + 0.14), Vector3(0.5, 0.51, 0.24), IRON)
 		if side == 0:
 			var jamb := s * (DOOR + 0.34)
 			m.box(Vector3(jamb, 1.58, z + 0.21), Vector3(0.65, 2.18, 0.41), INK, 0.10)

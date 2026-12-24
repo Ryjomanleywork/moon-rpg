@@ -23,6 +23,8 @@ const EXIT := Vector3(0, 0, D + 2.0)
 var _metal := ShaderMaterial.new()
 var _roof: MeshInstance3D
 var _walls: Array[MeshInstance3D] = []
+var _corners: Array[MeshInstance3D] = []
+var _wall_bounds: Array[AABB] = []
 var _plant: MeshInstance3D
 var _surfaces: Dictionary[MeshInstance3D, TriangleMesh] = {}
 var _inside := false
@@ -36,6 +38,11 @@ func _ready() -> void:
 	_plant = _section("Kiln", Model.machinery())
 	for side in 4:
 		_walls.append(_shell_section(["Front", "East", "Back", "West"][side], Model.wall(side)))
+		_corners.append(_shell_section("Corner%d" % side, Model.corner(side)))
+	# A sightline through a post must cut away both of its adjoining walls.
+	for i in 4:
+		var bounds := _walls[i].get_aabb().merge(_corners[i - 1].get_aabb())
+		_wall_bounds.append(bounds.merge(_corners[i].get_aabb()))
 	_roof = _shell_section("Roof", Model.roof())
 	_entrance_sign()
 	_lamp(Vector3(0, 2.07, 5.36), Color("9bddff"), 3.35, 1.5)
@@ -145,7 +152,10 @@ func update_view(pilot: Vector3, camera: Vector3) -> void:
 		else:
 			# Outside, only cut walls actually between the camera and pilot.
 			var clearance := CLEARANCE if _walls[i].visible else CLEARANCE + RETURN_MARGIN
-			_walls[i].visible = _walls[i].get_aabb().grow(clearance).intersects_segment(target, eye) == null
+			_walls[i].visible = _wall_bounds[i].grow(clearance).intersects_segment(target, eye) == null
+	# Keep the same end post in place when either adjoining wall cuts away.
+	for i in 4:
+		_corners[i].visible = _walls[i].visible or _walls[(i + 1) % 4].visible
 
 
 func desk_position(desk: int) -> Vector2:

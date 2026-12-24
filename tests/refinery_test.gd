@@ -43,16 +43,31 @@ func _run() -> void:
 		_finish_walk()
 		_check(not building._inside and building._roof.visible, "Click to exit and restore the roof.")
 
+	# The orange band used to share the exposed end face of the side wall.
+	for i in 4:
+		var post := building._corners[i]
+		var side := building._walls[1 if i < 2 else 3]
+		var ray := Vector3.FORWARD if i == 0 or i == 3 else Vector3.BACK
+		var start := post.get_aabb().get_center() - ray * 1.5
+		start.y = 3.18
+		var cap_hit := building._surfaces[post].intersect_ray(start, ray)
+		var end_hit := building._surfaces[side].intersect_ray(start, ray)
+		_check(not cap_hit.is_empty() and not end_hit.is_empty()
+				and ray.dot(end_hit.position - cap_hit.position) > 0.1,
+				"The post covers the end of the upper trim with room to spare.")
+
 	_restore(door + Vector2.DOWN * 2.5)
 	_key(KEY_W, true)
 	for i in 200:
 		_moon._process(1.0 / 60.0)
+		_check(building._corners[0].visible and building._corners[3].visible, "Posts stay up on entry.")
 	_key(KEY_W, false)
 	_check(building._inside and not building._roof.visible, "Walk through with W.")
 	_check(_here().is_equal_approx(center + Vector2.DOWN * 0.4), "Stop at the furnace.")
 	_key(KEY_S, true)
 	for i in 150:
 		_moon._process(1.0 / 60.0)
+		_check(building._corners[0].visible and building._corners[3].visible, "Posts stay up on exit.")
 	_key(KEY_S, false)
 	_check(not building._inside and building._roof.visible, "Walk out with S.")
 
@@ -110,6 +125,8 @@ func _run() -> void:
 	for x in [5.0, 5.38, 5.33, 5.37, 5.34, 4.8]:
 		building.update_view(feet, building.position + Vector3(x, 7, 11))
 		_check(building._walls[1].visible == (x <= 5.0), "Keep the side wall down until the view clears.")
+		_check(building._corners[0].visible == building._walls[1].visible,
+				"With the entrance open, its east post follows the side wall.")
 	# A low, continuous sweep past the corner used to flip a side wall twice in four degrees.
 	feet = building.position + Vector3(1, 0.05, 9)
 	var last_change := {}
