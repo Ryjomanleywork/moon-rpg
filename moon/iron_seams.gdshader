@@ -4,6 +4,7 @@ render_mode specular_disabled;
 // Keep the mineral bands fixed in the stone as the camera turns.
 varying vec3 stone;
 instance uniform bool depleted = false;
+uniform bool lunar = false;
 
 void vertex() {
 	stone = VERTEX;
@@ -22,7 +23,13 @@ void fragment() {
 	float width = 0.10 + 0.17 * ridge(2.5 * p.x - 1.6 * p.z);
 	float band = min(abs(seam) / width, abs(fork) / (width * 0.65));
 	vec3 color = pow(COLOR.rgb, vec3(2.2));
-	if (!depleted && band < 1.10) {
+	if (lunar && !depleted && band < 0.82) {
+		color = band < 0.53 ? vec3(0.095, 0.415, 0.675) : vec3(0.028, 0.097, 0.147);
+		if (band < 0.20 && edge > -0.18) {
+			color = vec3(0.45, 0.79, 0.95);
+		}
+		color *= smoothstep(0.0, 0.52, p.y);
+	} else if (!lunar && !depleted && band < 1.10) {
 		color = vec3(0.104, 0.024, 0.016);
 		if (band < 0.88) {
 			color = vec3(0.50, 0.081, 0.035);

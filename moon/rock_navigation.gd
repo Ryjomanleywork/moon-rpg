@@ -10,6 +10,7 @@ class Contact:
 	var normal := Vector2.ZERO
 
 var _outlines: Array[PackedVector2Array] = []
+var _bounds: Array[Rect2] = []
 var _graph := AStar2D.new()
 
 
@@ -21,10 +22,15 @@ func add_rock(faces: PackedVector3Array) -> void:
 	hull.remove_at(hull.size() - 1)  # The hull repeats its starting point.
 	var outline := Geometry2D.offset_polygon(hull, CLEARANCE, Geometry2D.JOIN_ROUND)[0]
 	_outlines.append(outline)
+	var bounds := Rect2(outline[0], Vector2.ZERO)
+	for point in outline:
+		bounds = bounds.expand(point)
+	_bounds.append(bounds)
 
 
 func add_barrier(bounds: Rect2) -> void:
 	var rect := bounds.grow(CLEARANCE)
+	_bounds.append(rect)
 	_outlines.append(PackedVector2Array([rect.position, Vector2(rect.end.x, rect.position.y),
 			rect.end, Vector2(rect.position.x, rect.end.y)]))
 
@@ -49,7 +55,10 @@ func _connect_point(point: Vector2) -> int:
 
 func _inside(point: Vector2) -> bool:
 	# A point on the boundary is walkable, just as in _sweep.
-	for outline in _outlines:
+	for index in _outlines.size():
+		if not _bounds[index].has_point(point):
+			continue
+		var outline := _outlines[index]
 		var inside := true
 		for i in outline.size():
 			var outward := (outline[i] - outline[i - 1]).orthogonal().normalized()
@@ -104,7 +113,11 @@ func _sweep(start: Vector2, end: Vector2) -> Contact:
 	# Clip the whole segment against each convex outline. A segment may touch
 	# a corner or follow an edge, but cannot pass through the interior.
 	var nearest: Contact
-	for outline in _outlines:
+	var swept := Rect2(start, end - start).abs()
+	for index in _outlines.size():
+		if not swept.intersects(_bounds[index], true):
+			continue
+		var outline := _outlines[index]
 		var enter := 0.0
 		var leave := 1.0
 		var normal := Vector2.ZERO

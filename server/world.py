@@ -17,12 +17,15 @@ SLOTS = 40
 BAY_SIZE = 20
 SPIRE = (4.8, -3.95)
 METEOR = (-6.5, -3.35)
+# Permanent ids keep each deposit's depletion and refill state across restarts.
+LUNAR_SITES = {1: SPIRE, 3: (4.9, -8.25), 4: (8.43, -6.09), 5: (11.9, -3.7), 6: (10.5, 0.61)}
+IRON_SITES = {2: METEOR, 7: (-6.65, -7.5), 8: (-3.36, -9.6), 9: (-10.0, -10.5), 10: (-13.3, -9.35)}
 LUNAR = "lunar_ore"
 IRON = "meteoric_iron"
 LUNAR_BAR = "lunar_bar"
 IRON_BAR = "meteoric_iron_bar"
 # Left and right conveyors, plus the open charging port between them.
-DESKS = {1: (3.12, -30.13), 2: (7.08, -30.13), 3: (5.10, -30.13)}
+DESKS = {1: (32.12, -76.13), 2: (36.08, -76.13), 3: (34.10, -76.13)}
 BAR_SECONDS = 2.0
 RECIPES = {
     LUNAR_BAR: dict(ore=LUNAR, cost=2, level=1, xp=15),
@@ -30,14 +33,14 @@ RECIPES = {
 }
 FIRST_HIT = 53 / 60
 SWING = 1.5
-BENCH = (24.0, -9.72)
+BENCH = (48.0, -20.72)
 STARTER = "lunar_pickaxe"
 IMPACT = "impact_pickaxe"
 PICKAXES = {
     STARTER: dict(level=1, seconds=SWING),
     IMPACT: dict(level=3, seconds=1.25, cost={LUNAR_BAR: 4, IRON_BAR: 3}, xp=25),
 }
-COUNTER = (-23.25, -14.25)
+COUNTER = (-38.0, -34.90)
 # Prices from the pilot's perspective. Equipment is never sold from the hand.
 MARKET = {
     IMPACT: dict(buy=125, sell=100),
@@ -102,7 +105,7 @@ def coordinate(value, minimum, maximum):
 
 def on_moon(x, z):
     # Match surface.gd with half a unit of clearance around the rim.
-    return coordinate(x, -39.5, 39.5) and coordinate(z, -47.5, 23.5)
+    return coordinate(x, -107.5, 125.5) and coordinate(z, -173.5, 113.5)
 
 
 def slot(value):
@@ -122,6 +125,7 @@ class Player:
         self.next_hit = None
         self.product = self.desk = self.next_bar = None
         self.walk_until = 0
+        self.sprinting = False
         self.last_move = time.monotonic()
         self.allowance = 0.35
         self.dirty = False
@@ -252,7 +256,9 @@ class Player:
         if not on_moon(x, z) or not coordinate(yaw, -15.5, 15.5):
             return False
         # Bound client-predicted movement, with a small allowance for uneven frames.
-        self.allowance = min(1.2, self.allowance + (now - self.last_move) * 3.05)
+        sprint = msg.get("sprint") is True
+        speed = 6.1 if sprint else 3.05
+        self.allowance = min(0.4 * speed, self.allowance + (now - self.last_move) * speed)
         self.last_move = now
         distance = math.hypot(x - self.x, z - self.z)
         if distance > self.allowance:
@@ -262,6 +268,7 @@ class Player:
             self.stop_mining()
             self.stop_refining()
             self.walk_until = now + 0.12
+            self.sprinting = sprint
         self.x, self.z, self.yaw = x, z, yaw
         self.dirty = True
         return True
@@ -337,7 +344,8 @@ class World:
                                 "amount INTEGER NOT NULL CHECK(amount >= 0))")
                 self.db.executemany("INSERT INTO shop_stock VALUES(?,?)", OPENING_STOCK.items())
                 self.db.execute("PRAGMA user_version=7")
-        self.veins = {1: Vein(1, SPIRE, LUNAR, 1, 10), 2: Vein(2, METEOR, IRON, 2, 15)}
+        self.veins = {i: Vein(i, pos, LUNAR, 1, 10) for i, pos in LUNAR_SITES.items()}
+        self.veins.update({i: Vein(i, pos, IRON, 2, 15) for i, pos in IRON_SITES.items()})
         with self.db:
             for v in self.veins.values():
                 self.db.execute("INSERT OR IGNORE INTO vein VALUES(?,?,0)", (v.id, random.randint(3, 5)))
@@ -660,7 +668,8 @@ class World:
     def presence(self, now):
         people = [dict(id=p.id, **p.position(), equipped=p.equipped, action="Mine" if p.next_hit is not None
                        else "Refine" if p.next_bar is not None
-                       else "Walk" if p.walk_until > now else "RESET") for p in self.online.values()]
+                       else ("Sprint" if p.sprinting else "Walk") if p.walk_until > now else "RESET")
+                  for p in self.online.values()]
         self.broadcast("players", players=people)
 
 

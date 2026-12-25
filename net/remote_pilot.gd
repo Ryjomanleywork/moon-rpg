@@ -24,6 +24,7 @@ func setup(id: int, ground: TriangleMesh, pickaxes: Dictionary) -> void:
 	add_child(_model)
 	_animation = _model.get_node("AnimationPlayer")
 	_animation.add_animation_library(&"console", preload("res://characters/console.tres"))
+	_animation.add_animation_library(&"run", preload("res://characters/sprint.tres"))
 	_pick = _model.get_node("Rig/Skeleton3D/LunarPick")
 	_tag.text = "Pilot %d" % id
 	_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -54,6 +55,8 @@ func update_pose(state: Dictionary) -> void:
 	_action = state.action
 	_pick.visible = _action == "Mine"
 	match _action:
+		"Sprint":
+			_animation.play(&"run/Sprint", 0.10)
 		"Walk":
 			_animation.play(&"Walk", 0.10, 1.5 * _animation.get_animation(&"Walk").length)
 		"Mine":
@@ -67,7 +70,7 @@ func update_pose(state: Dictionary) -> void:
 func _process(delta: float) -> void:
 	var here := Vector2(position.x, position.z)
 	if here != _goal:
-		_place(here.move_toward(_goal, delta * 3.1))
+		_place(here.move_toward(_goal, delta * (6.2 if _action == "Sprint" else 3.1)))
 	rotation.y = rotate_toward(rotation.y, _yaw, delta * deg_to_rad(900))
 	if _action == "Mine" and not _animation.is_playing():
 		_animation.play(&"Mine", 0.0, _swing_speed)

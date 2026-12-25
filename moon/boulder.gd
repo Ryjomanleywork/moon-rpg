@@ -21,7 +21,7 @@ var _ore_left := 0
 
 var item: StringName:
 	get:
-		return Cargo.METEORIC_IRON if vein_id == 2 else Cargo.LUNAR_ORE
+		return Cargo.METEORIC_IRON if shape == Shape.METEOR else Cargo.LUNAR_ORE
 
 var required_level: int:
 	get:
@@ -116,7 +116,6 @@ func _build() -> void:
 			]
 			tint = Color("685757")
 			sides = 8
-			set_instance_shader_parameter("depleted", is_depleted() and not Engine.is_editor_hint())
 		_:
 			sections = [
 				Vector4(-0.22, 0.94, 0.70, 0),
@@ -127,10 +126,12 @@ func _build() -> void:
 			sides = 6
 
 	# Tint changes only when empty. Keep the seeded geometry identical for picking.
+	if has_vein():
+		set_instance_shader_parameter("depleted", is_depleted() and not Engine.is_editor_hint())
 	if is_depleted() and not Engine.is_editor_hint():
 		tint = Color("494745")
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 84 + shape
+	rng.seed = 84 + shape + (vein_id * 73 if vein_id > 2 else 0)
 	var stone := SurfaceTool.new()
 	stone.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var below := PackedVector3Array()

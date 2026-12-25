@@ -609,26 +609,26 @@ class WorldTests(unittest.TestCase):
         self.assertEqual(self.b.slots[self.b.preferred[LUNAR_BAR]], 3)
 
     def test_refinery_aisle_and_north_boundary(self):
-        self.a.x, self.a.z = 8.9, -30.4
+        self.a.x, self.a.z = 37.9, -76.4
         self.advance(1.0)
-        self.act(self.a, "move", x=8.9, z=-31.3, yaw=0)
-        self.assertEqual(self.a.z, -31.3)
+        self.act(self.a, "move", x=37.9, z=-77.3, yaw=0)
+        self.assertEqual(self.a.z, -77.3)
         self.a.add(2)
-        self.act(self.a, "drop", slot=0, all=True, x=9.6, z=-31.3)
+        self.act(self.a, "drop", slot=0, all=True, x=38.6, z=-77.3)
         self.restart()
-        self.assertEqual(self.a.z, -31.3)
+        self.assertEqual(self.a.z, -77.3)
         pile, = self.world.piles()
         self.act(self.a, "take", id=pile["id"])
         self.assertEqual(self.a.slots[0], 2)
-        self.a.z = -47.4
+        self.a.z = -173.4
         self.advance(1.0)
-        self.act(self.a, "move", x=8.9, z=-47.6, yaw=0)
-        self.assertEqual(self.a.z, -47.4)
-        self.act(self.a, "drop", slot=0, all=True, x=8.9, z=-47.6)
+        self.act(self.a, "move", x=37.9, z=-173.6, yaw=0)
+        self.assertEqual(self.a.z, -173.4)
+        self.act(self.a, "drop", slot=0, all=True, x=37.9, z=-173.6)
         self.assertEqual(self.world.piles(), [])
 
     def test_outer_trails_and_map_bounds(self):
-        for x, z, dx, dz in [(-39.5, -14, -1, 0), (39.5, -14, 1, 0), (2, 23.5, 0, 1), (2, -47.5, 0, -1)]:
+        for x, z, dx, dz in [(-107.5, -14, -1, 0), (125.5, -14, 1, 0), (2, 113.5, 0, 1), (2, -173.5, 0, -1)]:
             self.a.x, self.a.z = x - dx, z - dz
             self.advance(1)
             self.act(self.a, "move", x=x, z=z, yaw=0)
@@ -637,6 +637,45 @@ class WorldTests(unittest.TestCase):
             self.act(self.a, "move", x=x + dx * 0.05, z=z + dz * 0.05, yaw=0)
             self.assertEqual(self.a.writer.messages[-1]["type"], "correct")
             self.assertEqual((self.a.x, self.a.z), (x, z))
+
+    def test_sprint_speed_and_presence(self):
+        def action():
+            self.world.presence(self.now)
+            return next(p["action"] for p in self.b.writer.messages[-1]["players"] if p["id"] == self.a.id)
+
+        start = self.a.x
+        self.advance(0.3)
+        self.act(self.a, "move", x=start + 1.8, z=self.a.z, yaw=0, sprint="yes")
+        self.assertEqual(self.a.x, start)
+        self.advance(0.3)
+        self.act(self.a, "move", x=start + 1.8, z=self.a.z, yaw=0, sprint=True)
+        self.assertEqual(action(), "Sprint")
+        self.act(self.a, "move", x=start + 3.6, z=self.a.z, yaw=0, sprint=True)
+        self.assertEqual(self.a.x, start + 1.8)
+        self.advance(0.1)
+        self.act(self.a, "move", x=start + 2.1, z=self.a.z, yaw=0)
+        self.assertEqual(action(), "Walk")
+        self.advance(0.25)
+        self.assertEqual(action(), "RESET")
+
+    def test_crater_mine_sites_have_independent_shared_state(self):
+        sites = self.world.veins
+        self.assertEqual(len(sites), 10)
+        self.assertEqual(sum(v.item == IRON for v in sites.values()), 5)
+        self.a.mining_xp = 50
+        for site in sites.values():
+            self.assertEqual(set(site.state()), {"vein", "available"})
+            self.a.x, self.a.z = site.center[0] + 1.8, site.center[1]
+            self.act(self.a, "mine", vein=site.id)
+            self.assertIs(self.a.vein, site)
+        site.left = 1
+        self.advance(FIRST_HIT + 0.01)
+        self.assertEqual(self.b.writer.messages[-1], {"type": "vein", "vein": site.id, "available": False})
+        self.restart()
+        self.assertEqual(self.world.veins[site.id].left, 0)
+        self.assertEqual(sum(v.left > 0 for v in self.world.veins.values()), 9)
+        self.advance(REFILL + 0.1)
+        self.assertTrue(all(v.left > 0 for v in self.world.veins.values()))
 
     def test_checkpoint_and_disconnect(self):
         self.advance(1)

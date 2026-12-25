@@ -9,6 +9,7 @@ const RemotePilot := preload("res://net/remote_pilot.gd")
 
 var pilot_id := 0
 var peers := {}
+var sprinting := false
 var _tcp := StreamPeerTCP.new()
 var _player: Node3D
 var _ground: TriangleMesh
@@ -150,7 +151,7 @@ func send_position() -> void:
 	var pose := Vector3(_player.position.x, _player.position.z, _player.rotation.y)
 	if pose != _last_sent:
 		_last_sent = pose
-		send({"type": "move", "x": pose.x, "z": pose.y, "yaw": pose.z})
+		send({"type": "move", "x": pose.x, "z": pose.y, "yaw": pose.z, "sprint": sprinting})
 
 
 func send(message: Dictionary) -> void:

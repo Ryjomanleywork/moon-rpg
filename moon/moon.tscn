@@ -20,6 +20,11 @@
 [ext_resource type="Script" path="res://moon/workbench.gd" id="18_bench"]
 [ext_resource type="Script" path="res://moon/shop/shop.gd" id="19_shop"]
 [ext_resource type="Script" path="res://moon/shop/trade_panel.gd" id="20_trade"]
+[ext_resource type="Script" path="res://moon/minimap.gd" id="21_map"]
+
+[sub_resource type="ShaderMaterial" id="Material_lunar"]
+shader = ExtResource("14_iron")
+shader_parameter/lunar = true
 
 [sub_resource type="ShaderMaterial" id="Material_iron"]
 shader = ExtResource("14_iron")
@@ -153,7 +158,7 @@ script = ExtResource("2_boulder")
 
 [node name="Spire" type="MeshInstance3D" parent="."]
 position = Vector3(4.8, 0, -3.95)
-material_override = SubResource("Material_stone")
+material_override = SubResource("Material_lunar")
 script = ExtResource("2_boulder")
 description = "A thin blue vein runs through the dark stone."
 vein_id = 1
@@ -161,7 +166,7 @@ ore_yield = Vector2i(3, 5)
 shape = 1
 
 [node name="Shard" type="MeshInstance3D" parent="."]
-position = Vector3(8.75, 0, -7.35)
+position = Vector3(6.82, -0.1, -11.92)
 material_override = SubResource("Material_stone")
 script = ExtResource("2_boulder")
 shape = 2
@@ -175,15 +180,103 @@ vein_id = 2
 ore_yield = Vector2i(3, 5)
 shape = 3
 
+[node name="Spire3" type="MeshInstance3D" parent="."]
+position = Vector3(4.9, 0, -8.25)
+rotation_degrees = Vector3(0, 157, 0)
+scale = Vector3(1.0, 0.84, 0.95)
+material_override = SubResource("Material_lunar")
+script = ExtResource("2_boulder")
+description = "A thin blue vein runs through the dark stone."
+vein_id = 3
+ore_yield = Vector2i(3, 5)
+shape = 1
+
+[node name="Spire4" type="MeshInstance3D" parent="."]
+position = Vector3(8.43, 0, -6.09)
+rotation_degrees = Vector3(0, -56, 0)
+scale = Vector3(0.94, 1.04, 1.01)
+material_override = SubResource("Material_lunar")
+script = ExtResource("2_boulder")
+description = "A thin blue vein runs through the dark stone."
+vein_id = 4
+ore_yield = Vector2i(3, 5)
+shape = 1
+
+[node name="Spire5" type="MeshInstance3D" parent="."]
+position = Vector3(11.9, 0, -3.7)
+rotation_degrees = Vector3(0, 63, 0)
+scale = Vector3(1.05, 0.9, 0.98)
+material_override = SubResource("Material_lunar")
+script = ExtResource("2_boulder")
+description = "A thin blue vein runs through the dark stone."
+vein_id = 5
+ore_yield = Vector2i(3, 5)
+shape = 1
+
+[node name="Spire6" type="MeshInstance3D" parent="."]
+position = Vector3(10.5, 0, 0.61)
+rotation_degrees = Vector3(0, -109, 0)
+scale = Vector3(0.93, 0.83, 0.95)
+material_override = SubResource("Material_lunar")
+script = ExtResource("2_boulder")
+description = "A thin blue vein runs through the dark stone."
+vein_id = 6
+ore_yield = Vector2i(3, 5)
+shape = 1
+
+[node name="Meteor7" type="MeshInstance3D" parent="."]
+position = Vector3(-6.65, 0, -7.5)
+rotation_degrees = Vector3(0, -92, 0)
+scale = Vector3(1.02, 1.08, 0.98)
+material_override = SubResource("Material_iron")
+script = ExtResource("2_boulder")
+description = "Rust-red seams of meteoric iron. Requires Mining level 2."
+vein_id = 7
+ore_yield = Vector2i(3, 5)
+shape = 3
+
+[node name="Meteor8" type="MeshInstance3D" parent="."]
+position = Vector3(-3.36, 0, -9.6)
+rotation_degrees = Vector3(0, 29, 0)
+scale = Vector3(0.92, 0.98, 1)
+material_override = SubResource("Material_iron")
+script = ExtResource("2_boulder")
+description = "Rust-red seams of meteoric iron. Requires Mining level 2."
+vein_id = 8
+ore_yield = Vector2i(3, 5)
+shape = 3
+
+[node name="Meteor9" type="MeshInstance3D" parent="."]
+position = Vector3(-10.0, 0, -10.5)
+rotation_degrees = Vector3(0, 167, 0)
+scale = Vector3(0.96, 1.15, 1)
+material_override = SubResource("Material_iron")
+script = ExtResource("2_boulder")
+description = "Rust-red seams of meteoric iron. Requires Mining level 2."
+vein_id = 9
+ore_yield = Vector2i(3, 5)
+shape = 3
+
+[node name="Meteor10" type="MeshInstance3D" parent="."]
+position = Vector3(-13.3, 0, -9.35)
+rotation_degrees = Vector3(0, -38, 0)
+scale = Vector3(1.04, 1.0, 0.92)
+material_override = SubResource("Material_iron")
+script = ExtResource("2_boulder")
+description = "Rust-red seams of meteoric iron. Requires Mining level 2."
+vein_id = 10
+ore_yield = Vector2i(3, 5)
+shape = 3
+
 [node name="EastBluff" type="MeshInstance3D" parent="."]
-position = Vector3(26.7, -0.08, -14.4)
+position = Vector3(50.7, -0.08, -25.4)
 rotation_degrees = Vector3(0, 155, 0)
 scale = Vector3(1.8, 1.75, 1.55)
 material_override = SubResource("Material_stone")
 script = ExtResource("2_boulder")
 
 [node name="EastScree" type="MeshInstance3D" parent="."]
-position = Vector3(28.7, -0.08, -12.3)
+position = Vector3(52.7, -0.08, -23.3)
 rotation_degrees = Vector3(0, 92, 0)
 scale = Vector3(1.28, 1.3, 1.46)
 material_override = SubResource("Material_stone")
@@ -191,7 +284,7 @@ script = ExtResource("2_boulder")
 shape = 2
 
 [node name="EastPoint" type="MeshInstance3D" parent="."]
-position = Vector3(21.1, -0.08, -14.8)
+position = Vector3(44.6, -0.08, -25.8)
 rotation_degrees = Vector3(0, 69, 0)
 scale = Vector3(1.4, 1.3, 1.1)
 material_override = SubResource("Material_stone")
@@ -199,14 +292,14 @@ script = ExtResource("2_boulder")
 shape = 2
 
 [node name="WestRidge" type="MeshInstance3D" parent="."]
-position = Vector3(-19.2, -0.08, -3.1)
+position = Vector3(-30.6, -0.08, -21.9)
 rotation_degrees = Vector3(0, -106, 0)
 scale = Vector3(1.6, 1.4, 1.2)
 material_override = SubResource("Material_stone")
 script = ExtResource("2_boulder")
 
 [node name="WestScree" type="MeshInstance3D" parent="."]
-position = Vector3(-17, -0.08, -4.1)
+position = Vector3(-28.5, -0.08, -22.5)
 rotation_degrees = Vector3(0, 50, 0)
 scale = Vector3(1, 0.94, 1.4)
 material_override = SubResource("Material_stone")
@@ -214,7 +307,7 @@ script = ExtResource("2_boulder")
 shape = 2
 
 [node name="NorthPoint" type="MeshInstance3D" parent="."]
-position = Vector3(-3.6, -0.08, -18.2)
+position = Vector3(-1.9, -0.08, -17.8)
 rotation_degrees = Vector3(0, 45, 0)
 scale = Vector3(1.3, 1.15, 1.08)
 material_override = SubResource("Material_stone")
@@ -222,22 +315,22 @@ script = ExtResource("2_boulder")
 shape = 2
 
 [node name="NorthBluff" type="MeshInstance3D" parent="."]
-position = Vector3(12.7, -0.08, -18.7)
+position = Vector3(27.7, -0.08, -65.7)
 rotation_degrees = Vector3(0, 123, 0)
 scale = Vector3(1.75, 1.42, 1.36)
 material_override = SubResource("Material_stone")
 script = ExtResource("2_boulder")
 
 [node name="Refinery" type="Node3D" parent="."]
-position = Vector3(5.1, 0, -30.55)
+position = Vector3(34.1, 0, -76.55)
 script = ExtResource("15_refinery")
 
 [node name="Workbench" type="MeshInstance3D" parent="."]
-position = Vector3(24, 0.14, -10.95)
+position = Vector3(48, 0.14, -21.95)
 script = ExtResource("18_bench")
 
 [node name="TradingPost" type="Node3D" parent="."]
-position = Vector3(-23.25, 0, -14.35)
+position = Vector3(-38, 0, -35)
 script = ExtResource("19_shop")
 
 [node name="Colonist" parent="." instance=ExtResource("5_colonist")]
@@ -281,9 +374,9 @@ visible = false
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -286.0
+offset_left = -570.0
 offset_top = 16.0
-offset_right = -16.0
+offset_right = -300.0
 offset_bottom = 110.0
 mouse_filter = 2
 script = ExtResource("13_mining_hud")
@@ -296,9 +389,9 @@ visible = false
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -286.0
+offset_left = -570.0
 offset_top = 16.0
-offset_right = -16.0
+offset_right = -300.0
 offset_bottom = 110.0
 mouse_filter = 2
 script = ExtResource("13_mining_hud")
@@ -309,9 +402,9 @@ visible = false
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -286.0
+offset_left = -570.0
 offset_top = 16.0
-offset_right = -16.0
+offset_right = -300.0
 offset_bottom = 110.0
 mouse_filter = 2
 script = ExtResource("13_mining_hud")
@@ -362,6 +455,17 @@ wait_time = 4.0
 one_shot = true
 
 [node name="SpacePack" parent="." instance=ExtResource("11_pack")]
+
+[node name="Minimap" type="Control" parent="."]
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -286.0
+offset_top = 10.0
+offset_right = -16.0
+offset_bottom = 254.0
+mouse_force_pass_scroll_events = false
+script = ExtResource("21_map")
 
 [node name="TradePanel" type="Control" parent="."]
 visible = false

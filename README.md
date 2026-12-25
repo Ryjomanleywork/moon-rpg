@@ -2,13 +2,25 @@
 
 A low-poly space RPG prototype in Godot 4.7.2.
 
-![The first colonist in the lunar test scene](docs/colonist-on-moon.png)
+![Sprinting past lunar ore and meteoric iron with the refinery selected on the minimap](docs/crater-mine.png)
 
-## Step 1.7.1 · Lunar trails and trade
+## Step 1.8 · Crater mine, minimap and sprint
 
-![The four destinations from above](docs/lunar-trails.png)
+The landing region spans **234 × 288 world units**. Crossing it takes about 78 seconds east to west or 96 seconds north to south on foot. The main stops are a 15–29 second walk apart. Follow the trails around the central basin or cut across open ground.
 
-The moon now spans **80 × 72** world units. At the crossroads, follow the western trail to **HOOT & PYLE'S**, the northern trail to the refinery, the eastern trail to the workbench or the southern trail to the two ore deposits. You can also cut across open ground. Existing pilots keep their saved coordinates.
+| Control | Action |
+| --- | --- |
+| Click the minimap | Walk to the selected ground. A dashed line shows the route. |
+| Click a landmark icon | Head for the mine, shop entrance, refinery entrance or workbench. Icons on the rim point toward distant stops. |
+| Click the compass | Turn the camera back to north. The map follows the camera as it rotates. |
+| + / − or scroll over the map | Change map scale independently of the camera. |
+| Click **Sprint** or hold **Shift** | Double movement speed on foot or along a clicked route. Gold means active. Sprint is unlimited for this playtest. |
+
+The white dot marks your position. A second pilot appears in mint green. The five blue deposits give lunar ore and the five rust-red deposits give meteoric iron at Mining level 2. Grey dots indicate empty rocks. Each rock has its own hidden yield and refill timer shared across pilots.
+
+![Trails around the basin joining the shop in the west, refinery in the northeast, workbench in the east and crater mine in the south](docs/lunar-trails.png)
+
+## Step 1.7.1 · Trade
 
 ### HOOT & PYLE'S
 
@@ -76,7 +88,7 @@ Refining has its own XP. Four lunar bars take you past the 50 XP needed for Leve
 | --- | --- |
 | ![Refinery entrance and exhaust stacks](docs/refinery.png) | ![The roof cutaway and furnace floor](docs/refinery-floor.png) |
 
-Look north past the blue-gray rock for the three exhaust stacks. Scroll out to frame the whole building. Click the **REFINERY** sign, doorway or striped entrance to walk in. You can also walk through using WASD.
+Follow the furnace icon northeast from the mine to the three exhaust stacks. Scroll out to frame the whole building. Click the **REFINERY** sign, doorway or striped entrance to walk in. You can also walk through using WASD.
 
 The roof lifts out of view as you enter. The near walls lower when you rotate the camera. The furnace stays in place even when it blocks your view of your pilot. Click the marked threshold to leave. Both pilots share the same room and can return to their saved positions inside.
 

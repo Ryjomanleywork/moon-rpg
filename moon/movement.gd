@@ -1,6 +1,7 @@
 extends Node3D
 ## Move to a clicked point on the moon or steer directly with WASD.
 
+const Minimap := preload("res://moon/minimap.gd")
 const Cargo := preload("res://pack/cargo.gd")
 const MoonClient := preload("res://net/client.gd")
 const Boulder := preload("res://moon/boulder.gd")
@@ -66,6 +67,7 @@ var _swing_speed := 1.0
 @onready var _drops: Node3D = $DroppedOre
 @onready var _ore_menu: OptionsMenu = $OreMenu
 @onready var _pack: SpacePack = $SpacePack
+@onready var _minimap: Minimap = $Minimap
 @onready var _message: Label = $InspectionText
 @onready var _message_timer: Timer = $InspectionText/Timer
 @onready var _workbench: Workbench = $Workbench
@@ -85,6 +87,7 @@ func _ready() -> void:
 	faces.append_array(_refinery.deck_faces())
 	faces.append_array(_shop.deck_faces())
 	_ground.create_from_faces(faces)
+	$Surface.scatter_debris(_ground)
 	for child in get_children():
 		if child is Boulder:
 			if child.has_vein():
@@ -126,6 +129,8 @@ func _ready() -> void:
 	$OreMenu/Rows/Drop.pressed.connect(_drop_selected_ore.bind(false))
 	$OreMenu/Rows/DropAll.pressed.connect(_drop_selected_ore.bind(true))
 	_animation.add_animation_library(&"console", preload("res://characters/console.tres"))
+	_animation.add_animation_library(&"run", preload("res://characters/sprint.tres"))
+	_minimap.walk_requested.connect(_walk_to)
 	_animation.mixer_applied.connect(_update_strike)
 	_animation.animation_finished.connect(_finish_swing)
 	_pickaxe.hide()
@@ -173,6 +178,7 @@ func _connection_notice(reason: String) -> void:
 	_refining_hud.clear()
 	_fabrication_hud.clear()
 	_pack.hide()
+	_minimap.hide()
 	_player.hide()
 	_menu.hide()
 	_ore_menu.hide()
@@ -242,6 +248,7 @@ func _on_message(data: Dictionary) -> void:
 			_message.hide()
 			_player.show()
 			_pack.show()
+			_minimap.show()
 			_rig.set_process_unhandled_input(true)
 			set_process_unhandled_input(true)
 			set_process(true)
@@ -825,7 +832,7 @@ func _cancel_route() -> void:
 
 
 func _begin_skill(tracker: SkillHUD) -> void:
-	# Only one skill can use the top-right corner, even during a fade.
+	# Only one skill can use the space beside the minimap, even during a fade.
 	for other: SkillHUD in [_mining_hud, _refining_hud, _fabrication_hud]:
 		if other != tracker:
 			other.clear()
@@ -838,7 +845,10 @@ func _process(delta: float) -> void:
 	var input := Vector2(x, z)
 	var current := Vector2(_player.position.x, _player.position.z)
 	var next_point := current
-	var distance := SPEED * delta
+	var sprinting := _minimap.sprinting()
+	var distance := SPEED * delta * (2.0 if sprinting else 1.0)
+	if _session:
+		_session.sprinting = sprinting
 	if input != Vector2.ZERO:
 		_cancel_route()
 		var direction := input.normalized().rotated(-_rig.rotation.y)
@@ -866,7 +876,7 @@ func _process(delta: float) -> void:
 	_animation.speed_scale = 1.0
 	if moving and input != Vector2.ZERO:
 		_animation.speed_scale = minf(motion.length() / distance, 1.0)
-	_update_walk(moving)
+	_update_walk(moving, sprinting)
 	var yaw := rotate_toward(_player.rotation.y, _facing, TURN_RATE * delta)
 	_player.rotation.y = wrapf(yaw, -PI, PI)
 	if at_desk and not moving and not _panel.visible and not _fabrication.visible and not _trade.visible \
@@ -914,16 +924,20 @@ func _follow_route(point: Vector2, remaining: float) -> Vector2:
 	return point
 
 
-func _update_walk(moving: bool) -> void:
-	if moving == (_animation.current_animation == &"Walk"):
+func _update_walk(moving: bool, sprinting: bool) -> void:
+	var current := _animation.current_animation
+	if not moving:
+		if current == &"Walk" or current == &"run/Sprint":
+			_animation.play(&"RESET", 0.10, 0.0)
 		return
-	if moving:
+	if sprinting:
+		if current != &"run/Sprint":
+			_animation.play(&"run/Sprint", 0.10)
+	elif current != &"Walk":
 		var duration := _animation.get_animation(&"Walk").length
 		_animation.play(&"Walk", 0.10, SPEED * duration / STRIDE_LENGTH)
 		# Start with the right boot planted, matching the relaxed stance.
 		_animation.seek(0.65 * duration)
-	else:
-		_animation.play(&"RESET", 0.10, 0.0)
 
 
 func _place_player(point: Vector2) -> void:

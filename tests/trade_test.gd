@@ -55,9 +55,9 @@ func _run() -> void:
 	_check(shop._roof.get_node("Sign").text == "HOOT & PYLE'S", "Trading post has its own sign.")
 	_check(shop._tag.text == "HOOT" and shop.has_node("HOOT"), "HOOT runs the trading post.")
 	_check(shop.stand(1).distance_to(shop.stand(2)) > 1.0, "Two pilots can stand side by side.")
-	_check(shop.stand().distance_to(Vector2(-23.25, -14.25)) < 0.01, "Counter agrees with server.")
+	_check(shop.stand().distance_to(Vector2(-38.0, -34.90)) < 0.01, "Counter agrees with server.")
 	for height: float in [0.1, 1.0, 3.15]:
-		_moon._restore_position({"x": -19.1, "z": -4.9, "yaw": 0.0})
+		_moon._restore_position({"x": shop.position.x + 4.15, "z": shop.position.z + 9.45, "yaw": 0.0})
 		_check(shop._roof.visible, "Shop exterior is solid.")
 		_click(camera.unproject_position(shop.position + Vector3(0, height, 4.24)))
 		_walk()
