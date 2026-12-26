@@ -48,7 +48,7 @@ func _connect_point(point: Vector2) -> int:
 	var id := _graph.get_point_count()
 	_graph.add_point(id, point)
 	for other in id:
-		if _sweep(point, _graph.get_point_position(other)) == null:
+		if _sweep(point, _graph.get_point_position(other), true) == null:
 			_graph.connect_points(id, other)
 	return id
 
@@ -84,7 +84,7 @@ func nearest_walkable(goal: Vector2) -> Vector2:
 
 func path(start: Vector2, goal: Vector2) -> PackedVector2Array:
 	goal = nearest_walkable(goal)
-	if _sweep(start, goal) == null:
+	if _sweep(start, goal, true) == null:
 		return PackedVector2Array([goal])
 
 	var from_id := _connect_point(start)
@@ -109,7 +109,7 @@ func slide(start: Vector2, motion: Vector2) -> Vector2:
 	return point
 
 
-func _sweep(start: Vector2, end: Vector2) -> Contact:
+func _sweep(start: Vector2, end: Vector2, any_contact := false) -> Contact:
 	# Clip the whole segment against each convex outline. A segment may touch
 	# a corner or follow an edge, but cannot pass through the interior.
 	var nearest: Contact
@@ -148,4 +148,8 @@ func _sweep(start: Vector2, end: Vector2) -> Contact:
 			nearest = Contact.new()
 			nearest.fraction = enter
 			nearest.normal = normal
+			# Only sliding needs the closest contact. Visibility queries for
+			# the navigation graph can stop as soon as any prop blocks the line.
+			if any_contact:
+				return nearest
 	return nearest

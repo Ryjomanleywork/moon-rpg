@@ -22,6 +22,11 @@
 [ext_resource type="Script" path="res://moon/shop/trade_panel.gd" id="20_trade"]
 [ext_resource type="Script" path="res://moon/minimap.gd" id="21_map"]
 
+[ext_resource type="Script" path="res://moon/shop/shipment.gd" id="24_job"]
+[ext_resource type="Script" path="res://moon/outpost.gd" id="25_props"]
+[ext_resource type="Script" path="res://moon/depot/depot.gd" id="22_depot"]
+[ext_resource type="Script" path="res://moon/depot/storage_panel.gd" id="23_storage"]
+
 [sub_resource type="ShaderMaterial" id="Material_lunar"]
 shader = ExtResource("14_iron")
 shader_parameter/lunar = true
@@ -333,6 +338,14 @@ script = ExtResource("18_bench")
 position = Vector3(-38, 0, -35)
 script = ExtResource("19_shop")
 
+[node name="Outpost" type="MeshInstance3D" parent="."]
+script = ExtResource("25_props")
+
+
+[node name="Depot" type="Node3D" parent="."]
+position = Vector3(-24.5, 0, -38)
+script = ExtResource("22_depot")
+
 [node name="Colonist" parent="." instance=ExtResource("5_colonist")]
 position = Vector3(0.5, 0.013, -0.5)
 rotation_degrees = Vector3(0, 7, 0)
@@ -467,6 +480,15 @@ offset_bottom = 254.0
 mouse_force_pass_scroll_events = false
 script = ExtResource("21_map")
 
+[node name="JobTracker" type="Control" parent="."]
+visible = false
+offset_left = 16.0
+offset_top = 16.0
+offset_right = 216.0
+offset_bottom = 77.0
+mouse_filter = 2
+texture_filter = 1
+
 [node name="TradePanel" type="Control" parent="."]
 visible = false
 anchor_top = 0.5
@@ -478,6 +500,27 @@ offset_bottom = 146.0
 mouse_force_pass_scroll_events = false
 texture_filter = 1
 script = ExtResource("20_trade")
+
+[node name="Shipment" type="Control" parent="TradePanel"]
+visible = false
+offset_top = -69.0
+offset_right = 442.0
+offset_bottom = 247.0
+mouse_force_pass_scroll_events = false
+texture_filter = 1
+script = ExtResource("24_job")
+
+[node name="StoragePanel" type="Control" parent="."]
+visible = false
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = 48.0
+offset_top = -172.0
+offset_right = 480.0
+offset_bottom = 226.0
+mouse_force_pass_scroll_events = false
+texture_filter = 1
+script = ExtResource("23_storage")
 
 [node name="OreMenu" type="PanelContainer" parent="."]
 visible = false
@@ -622,6 +665,53 @@ text = "Examine"
 alignment = 0
 
 [node name="Cancel" type="Button" parent="TradeMenu/Rows"]
+layout_mode = 2
+focus_mode = 0
+text = "Cancel"
+alignment = 0
+
+[node name="StorageMenu" type="PanelContainer" parent="."]
+visible = false
+custom_minimum_size = Vector2(156, 0)
+theme = SubResource("Theme_options")
+theme_override_styles/panel = SubResource("Style_options")
+script = ExtResource("12_options")
+
+[node name="Rows" type="VBoxContainer" parent="StorageMenu"]
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="Heading" type="Label" parent="StorageMenu/Rows"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.61, 0.83, 0.94, 1)
+theme_override_styles/normal = SubResource("Style_heading")
+text = "Choose Option"
+
+[node name="Move1" type="Button" parent="StorageMenu/Rows"]
+layout_mode = 2
+focus_mode = 0
+text = "Move1"
+alignment = 0
+
+[node name="Move5" type="Button" parent="StorageMenu/Rows"]
+layout_mode = 2
+focus_mode = 0
+text = "Move5"
+alignment = 0
+
+[node name="Move10" type="Button" parent="StorageMenu/Rows"]
+layout_mode = 2
+focus_mode = 0
+text = "Move10"
+alignment = 0
+
+[node name="Move0" type="Button" parent="StorageMenu/Rows"]
+layout_mode = 2
+focus_mode = 0
+text = "Move0"
+alignment = 0
+
+[node name="Cancel" type="Button" parent="StorageMenu/Rows"]
 layout_mode = 2
 focus_mode = 0
 text = "Cancel"

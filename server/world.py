@@ -41,6 +41,10 @@ PICKAXES = {
     IMPACT: dict(level=3, seconds=1.25, cost={LUNAR_BAR: 4, IRON_BAR: 3}, xp=25),
 }
 COUNTER = (-38.0, -34.90)
+LOCKER = (-24.5, -37.90)
+STORABLE = {LUNAR, IRON, LUNAR_BAR, IRON_BAR, IMPACT}
+SHIPMENT = {LUNAR_BAR: 4, IRON_BAR: 2}
+REWARD = 125
 # Prices from the pilot's perspective. Equipment is never sold from the hand.
 MARKET = {
     IMPACT: dict(buy=125, sell=100),
@@ -155,6 +159,18 @@ class Player:
         self.primary = self.preferred[item]
         self.slots[self.primary] += amount
         return True
+
+    def can_receive(self, item, amount):
+        if item not in PICKAXES and item in self.preferred:
+            return True
+        return self.slots.count(0) >= (amount if item in PICKAXES else 1)
+
+    def receive(self, item, amount):
+        # Count identical tools together in storage, one per slot in the pack.
+        stacks = amount if item in PICKAXES else 1
+        for _ in range(stacks):
+            if not self.add(amount // stacks, item):
+                raise RuntimeError("Planned delivery has no slot")
 
     def remove(self, src, amount):
         self.slots[src] -= amount
@@ -278,7 +294,7 @@ class World:
     def __init__(self, path):
         self.db = sqlite3.connect(path)
         version = self.db.execute("PRAGMA user_version").fetchone()[0]
-        if version not in (0, 1, 2, 3, 4, 5, 6, 7):
+        if version not in range(9):
             raise RuntimeError("Unrecognized world database version")
         if version:
             # Keep the previous session's state, including any uncheckpointed WAL pages.
@@ -344,6 +360,21 @@ class World:
                                 "amount INTEGER NOT NULL CHECK(amount >= 0))")
                 self.db.executemany("INSERT INTO shop_stock VALUES(?,?)", OPENING_STOCK.items())
                 self.db.execute("PRAGMA user_version=7")
+        if version < 8:
+            self.db.executescript("""
+                BEGIN;
+                CREATE TABLE storage (
+                    owner INTEGER NOT NULL REFERENCES characters(id),
+                    item TEXT NOT NULL, amount INTEGER NOT NULL CHECK(amount > 0),
+                    PRIMARY KEY(owner, item)
+                );
+                CREATE TABLE hoot_shipment (
+                    owner INTEGER PRIMARY KEY REFERENCES characters(id),
+                    status TEXT NOT NULL CHECK(status IN ('active', 'delivered'))
+                );
+                PRAGMA user_version=8;
+                COMMIT;
+            """)
         self.veins = {i: Vein(i, pos, LUNAR, 1, 10) for i, pos in LUNAR_SITES.items()}
         self.veins.update({i: Vein(i, pos, IRON, 2, 15) for i, pos in IRON_SITES.items()})
         with self.db:
@@ -397,6 +428,7 @@ class World:
                mining=skill_progress(p.mining_xp), refining=skill_progress(p.refining_xp),
                fabrication=skill_progress(p.fabrication_xp),
                credits=p.credits, market=MARKET, stock=self.stock(),
+               storage=self.storage(p), shipment=self.shipment(p),
                recipes=RECIPES, bar_seconds=BAR_SECONDS, pickaxes=PICKAXES, equipped=p.equipped)
         return p
 
@@ -466,6 +498,10 @@ class World:
             self.equip(p, msg.get("slot"), msg.get("item"))
         elif kind == "trade":
             self.trade(p, msg.get("side"), msg.get("item"), msg.get("amount"), msg.get("slot"))
+        elif kind == "storage":
+            self.transfer_storage(p, msg.get("side"), msg.get("item"), msg.get("amount"), msg.get("slot"))
+        elif kind == "shipment":
+            self.handle_shipment(p, msg.get("action"))
         elif kind == "refine":
             desk, product = msg.get("desk"), msg.get("product")
             p.stop_mining()
@@ -495,11 +531,73 @@ class World:
     def stock(self):
         return dict(self.db.execute("SELECT item,amount FROM shop_stock"))
 
+    def storage(self, p):
+        return dict(self.db.execute("SELECT item,amount FROM storage WHERE owner=?", (p.id,)))
+
+    def transfer_storage(self, p, side, item, amount, selected):
+        if abs(p.x - LOCKER[0]) > 1.2 or abs(p.z - LOCKER[1]) > 0.5:
+            return p.send("storage_denied", reason="distance")
+        if (side not in ("deposit", "withdraw") or not isinstance(item, str) or item not in STORABLE
+                or type(amount) is not int or amount <= 0):
+            return p.send("storage_denied", reason="item")
+        count = self.storage(p).get(item, 0)
+        if side == "deposit":
+            if not slot(selected) or p.items[selected] != item or amount > p.slots[selected]:
+                return p.send("storage_denied", reason="pack")
+            count += amount
+        else:
+            if amount > count:
+                return p.send("storage_denied", reason="stock", storage=self.storage(p))
+            if not p.can_receive(item, amount):
+                return p.send("storage_denied", reason="full")
+            count -= amount
+        with self.db:
+            if side == "deposit":
+                p.remove(selected, amount)
+            else:
+                p.receive(item, amount)
+            if count:
+                self.db.execute("INSERT OR REPLACE INTO storage VALUES(?,?,?)", (p.id, item, count))
+            else:
+                self.db.execute("DELETE FROM storage WHERE owner=? AND item=?", (p.id, item))
+            self.checkpoint(p, True)
+        p.send("stored", side=side, item=item, amount=amount, storage=self.storage(p), **p.pack())
+
+    def at_counter(self, p):
+        return abs(p.x - COUNTER[0]) <= 1.2 and abs(p.z - COUNTER[1]) <= 0.5
+
+    def shipment(self, p):
+        row = self.db.execute("SELECT status FROM hoot_shipment WHERE owner=?", (p.id,)).fetchone()
+        return dict(status=row[0] if row else "offered", cost=SHIPMENT, reward=REWARD)
+
+    def handle_shipment(self, p, action):
+        job = self.shipment(p)
+        if not self.at_counter(p):
+            return p.send("shipment_denied", reason="distance", shipment=job)
+        if action == "accept" and job["status"] == "offered":
+            with self.db:
+                self.db.execute("INSERT INTO hoot_shipment VALUES(?, 'active')", (p.id,))
+                self.checkpoint(p)
+        elif action == "deliver" and job["status"] == "active":
+            reason, inputs = p.inputs(SHIPMENT)
+            if reason:
+                return p.send("shipment_denied", reason="materials", shipment=job)
+            # A shipment leaves the outpost. It never enters shared shop stock.
+            with self.db:
+                self.db.execute("UPDATE hoot_shipment SET status='delivered' WHERE owner=?", (p.id,))
+                for src, amount in inputs:
+                    p.remove(src, amount)
+                p.credits += REWARD
+                self.checkpoint(p, True)
+        else:
+            return p.send("shipment_denied", reason="status", shipment=job)
+        p.send("shipment", shipment=self.shipment(p), credits=p.credits, **p.pack())
+
     def trade(self, p, side, item, amount, selected=None):
         # The world processes one request at a time. Recheck stock and pack
         # here, since either may have changed since the pilot saw the quote.
         # Both visitors can trade side by side along the front of HOOT's counter.
-        if abs(p.x - COUNTER[0]) > 1.2 or abs(p.z - COUNTER[1]) > 0.5:
+        if not self.at_counter(p):
             return p.send("trade_denied", reason="distance")
         if (side not in ("buy", "sell") or not isinstance(item, str) or item not in MARKET
                 or type(amount) is not int or amount <= 0):
@@ -511,8 +609,7 @@ class World:
                 return p.send("trade_denied", reason="stock", stock=stock)
             if total > p.credits:
                 return p.send("trade_denied", reason="credits")
-            stacks = amount if item in PICKAXES else 1
-            if (item in PICKAXES or item not in p.preferred) and p.slots.count(0) < stacks:
+            if not p.can_receive(item, amount):
                 return p.send("trade_denied", reason="full")
         else:
             if selected is not None and (not slot(selected) or p.items[selected] != item):
@@ -523,9 +620,7 @@ class World:
 
         with self.db:
             if side == "buy":
-                for _ in range(stacks):
-                    if not p.add(amount // stacks, item):
-                        raise RuntimeError("Planned purchase has no slot")
+                p.receive(item, amount)
                 p.credits -= total
             else:
                 for index, count in inputs:

@@ -61,12 +61,14 @@ func _ready() -> void:
 
 func _set_sites() -> void:
 	var shop := _point(_world._shop)
+	var depot := _point(_world._depot)
 	var plant := _point(_world._refinery)
 	_sites = [
 		Site.new("HOOT & PYLE'S", preload("res://moon/shop/credit.svg"), shop, shop + Vector2.DOWN * 4.8),
 		Site.new("Refinery", preload("res://moon/refinery/furnace.svg"), plant, plant + Vector2.DOWN * 6.0),
 		Site.new("Workbench", preload("res://moon/refinery/hammer.svg"), _point(_world._workbench), _world._workbench.stand()),
 		Site.new("Crater mine", preload("res://moon/mining_pick.svg"), Vector2(0, -5), Vector2(0, -5), 48.0),
+		Site.new("Cargo depot", preload("res://moon/depot/depot.svg"), depot, depot + Vector2.DOWN * 4.8),
 	]
 	_position_sites(_projection())
 
@@ -151,13 +153,15 @@ func _draw_chart() -> void:
 	for trail: Array in Surface.TRAILS:
 		_chart.draw_polyline(trail, Color("695341"), 3.3)
 		_chart.draw_polyline(trail, Color("ceb18b"), 2.2)
-	for building in [_world._shop, _world._refinery]:
+	for building in [_world._shop, _world._refinery, _world._depot]:
 		var half := Vector2(building.W, building.D)
 		var outline := Rect2(_point(building) - half, 2 * half)
 		_chart.draw_rect(outline, Color("273643"))
 		_chart.draw_rect(outline, Color("c3d0cf"), false, 0.7)
 		_chart.draw_rect(Rect2(_point(building) + Vector2(-1, half.y - 0.5), Vector2(2, 1)), GOLD)
 	_chart.draw_rect(_world._workbench.bounds(), GOLD)
+	for rect: Rect2 in _world.get_node("Outpost").footprints:
+		_chart.draw_rect(rect, Color("343f50"))
 	_chart.draw_set_transform_matrix(Transform2D.IDENTITY)
 	for rock: Boulder in _world._veins.values():
 		var tint := Color("ff8148") if rock.shape == Boulder.Shape.METEOR else ICE
@@ -182,11 +186,16 @@ func _draw_chart() -> void:
 
 func _draw_destination(goal: Vector2) -> void:
 	var flag := CENTER + (goal - CENTER).limit_length(RADIUS - 18)
-	# A ring keeps the selected landmark legible when it sits at the rim.
+	# A crowded pin may have shifted away from the true bearing. Highlight
+	# the requested entrance, not whichever icon is nearest the flag.
+	for i: int in _pins:
+		if _sites[i].entrance.distance_to(_world._route[-1]) < 0.05:
+			_chart.draw_arc(_pins[i], 12, 0, TAU, 32, Color("ff5943"), 2.5, true)
+			return
 	for pos: Vector2 in _pins.values():
 		if (flag + Vector2(5, -7)).distance_to(pos) < 20:
-			_chart.draw_arc(pos, 12, 0, TAU, 32, Color("ff5943"), 2.5, true)
-			return
+			flag = CENTER + (flag - CENTER).limit_length(RADIUS - 46)
+			break
 	_chart.draw_line(flag, flag + Vector2.UP * 14, INK, 3)
 	var pennant := PackedVector2Array([flag + Vector2(0, -14), flag + Vector2(11, -10), flag + Vector2(0, -6)])
 	_chart.draw_polyline(pennant, INK, 2.5)
@@ -205,18 +214,23 @@ func _position_sites(projection: Transform2D) -> void:
 		# At close range, reveal individual deposits and the shopkeeper.
 		if delta.length() < _sites[i].hide_within:
 			continue
-		var pos := CENTER + delta.limit_length(RADIUS - 14)
-		# Distant destinations can share a bearing. Stack them toward the centre.
-		for attempt in 3:
-			var crowded := false
-			for other: Vector2 in _pins.values():
-				if pos.distance_to(other) < 24:
-					crowded = true
-					break
-			if not crowded:
+		_pins[i] = _free_pin(delta.limit_length(RADIUS - 14))
+
+
+func _free_pin(offset: Vector2) -> Vector2:
+	# Search on both sides of the bearing. Even from the far rim every
+	# landmark needs a separate 24-pixel click target.
+	for step in 72:
+		var turn := ceili(step * 0.5) * (1 if step % 2 else -1)
+		var pos := CENTER + offset.rotated(deg_to_rad(turn * 5.0))
+		var free := true
+		for other: Vector2 in _pins.values():
+			if pos.distance_squared_to(other) < 24 * 24:
+				free = false
 				break
-			pos = CENTER + (pos - CENTER).rotated(0.32)
-		_pins[i] = pos
+		if free:
+			return pos
+	return CENTER + offset
 
 
 func _draw_sites(projection: Transform2D) -> void:

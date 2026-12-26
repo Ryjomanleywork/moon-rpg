@@ -7,7 +7,7 @@ import tempfile
 import time
 import unittest
 
-from world import (BAR_SECONDS, BENCH, COUNTER, DESKS, FIRST_HIT, IMPACT, IRON, IRON_BAR, LUNAR, LUNAR_BAR,
+from world import (BAR_SECONDS, BENCH, COUNTER, LOCKER, DESKS, FIRST_HIT, IMPACT, IRON, IRON_BAR, LUNAR, LUNAR_BAR,
                    MARKET, METEOR, OPENING_STOCK, REFILL, SCHEMA, SPIRE, STARTER, SWING, World, skill_progress)
 
 
@@ -73,9 +73,84 @@ class WorldTests(unittest.TestCase):
         self.assertEqual(pilot.writer.messages[0]["refining"], skill_progress(0))
         self.assertEqual(pilot.writer.messages[0]["fabrication"], skill_progress(0))
         self.assertEqual(pilot.equipped, STARTER)
-        self.assertEqual(upgraded.db.execute("PRAGMA user_version").fetchone(), (7,))
+        self.assertEqual(upgraded.db.execute("PRAGMA user_version").fetchone(), (8,))
         self.assertEqual(pilot.credits, 0)
         self.assertEqual(upgraded.stock(), OPENING_STOCK)
+
+    def test_depot_is_private_and_keeps_spares_separate_on_withdrawal(self):
+        a = self.a
+        a.add(23, LUNAR)
+        a.add(1, IMPACT)
+        a.add(1, IMPACT)
+        self.act(a, "storage", side="deposit", item=LUNAR, amount=7, slot=0)
+        self.assertEqual(self.world.storage(a), {})
+        a.x, a.z = LOCKER
+        for n in [-2, 0, True, 24, 1.5]:
+            self.act(a, "storage", side="deposit", item=LUNAR, amount=n, slot=0)
+        self.assertEqual(a.slots[0], 23)
+        for index, item, count in [(0, LUNAR, 7), (1, IMPACT, 1), (2, IMPACT, 1)]:
+            self.act(a, "storage", side="deposit", item=item, slot=index, amount=count)
+        self.assertEqual(a.slots[:3], [16, 0, 0])
+        self.restart()
+        self.assertEqual(self.a.writer.messages[0]["storage"], {LUNAR: 7, IMPACT: 2})
+        self.b.x, self.b.z = LOCKER
+        self.act(self.b, "storage", side="withdraw", item=IMPACT, amount=1, owner=self.a.id)
+        self.assertEqual(self.world.storage(self.b), {})
+        self.assertNotIn(IMPACT, self.b.items)
+        for item, n in [(IMPACT, 2), (LUNAR, 7)]:
+            self.act(self.a, "storage", side="withdraw", item=item, amount=n)
+        self.restart()
+        self.assertEqual(self.a.slots[:3], [23, 1, 1])
+        self.assertEqual(self.world.storage(self.a), {})
+
+    def test_depot_protects_starter_and_does_not_lose_cargo_on_full_pack(self):
+        a = self.a
+        a.x, a.z = LOCKER
+        a.mining_xp = 150
+        a.add(1, IMPACT)
+        self.act(a, "equip", item=IMPACT, slot=0)
+        for item in (STARTER, IMPACT):
+            self.act(a, "storage", side="deposit", item=item, amount=1, slot=0)
+        self.assertEqual(self.world.storage(a), {})
+        self.assertEqual((a.equipped, a.items[0]), (IMPACT, STARTER))
+        a.add(2, IRON)
+        self.act(a, "storage", side="deposit", item=IRON, amount=2, slot=1)
+        for _ in range(39):
+            self.assertTrue(a.add(1, IMPACT))
+        self.act(a, "storage", side="withdraw", item=IRON, amount=2)
+        self.assertEqual(a.writer.messages[-1]["reason"], "full")
+        self.assertEqual(self.world.storage(a), {IRON: 2})
+
+    def test_hoot_shipment_across_bays_pays_once_per_pilot(self):
+        a = self.a
+        self.act(a, "shipment", action="accept")
+        self.assertEqual(self.world.shipment(a)["status"], "offered")
+        a.x, a.z = COUNTER
+        self.act(a, "shipment", action="deliver")
+        self.assertEqual(a.writer.messages[-1]["reason"], "status")
+        self.act(a, "shipment", action="accept")
+        self.restart()
+        a = self.a
+        self.assertEqual(a.writer.messages[0]["shipment"]["status"], "active")
+        a.add(9, LUNAR_BAR)
+        a.transfer(0, 23, True)
+        a.add(1, IRON_BAR)
+        self.act(a, "shipment", action="deliver")
+        self.assertEqual((a.credits, sum(a.slots)), (0, 10))
+        a.add(4, IRON_BAR)
+        a.x, a.z = LOCKER
+        self.act(a, "shipment", action="deliver")
+        self.assertEqual(a.credits, 0)
+        a.x, a.z = COUNTER
+        self.act(a, "shipment", action="deliver", reward=9000)
+        self.assertEqual(a.slots[23], 0)
+        self.restart()
+        self.act(self.a, "shipment", action="accept")
+        self.act(self.a, "shipment", action="deliver")
+        self.assertEqual((self.a.credits, sum(self.a.slots)), (125, 8))
+        self.assertEqual(self.world.shipment(self.a)["status"], "delivered")
+        self.assertEqual(self.world.shipment(self.b)["status"], "offered")
+        self.assertEqual(self.world.stock(), OPENING_STOCK)
 
     def test_sell_spare_and_buy_back_after_restart(self):
         a = self.a

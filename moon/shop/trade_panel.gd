@@ -5,6 +5,7 @@ signal requested(side: String, item: String, amount: int, slot: int)
 signal message(text: String)
 signal examined(item: StringName, amount: int)
 
+const Shipment := preload("res://moon/shop/shipment.gd")
 const Shop := preload("res://moon/shop/shop.gd")
 const OptionsMenu := preload("res://moon/options_menu.gd")
 const QUANTITIES := [1, 5, 10, 50]
@@ -22,13 +23,20 @@ var _pending := false
 var _hover_slot := -1
 var _menu_slot := -1
 var _menu_key := ""
+var _jobs: Button
 
+@onready var shipment: Shipment = $Shipment
 @onready var _menu: OptionsMenu = $"../TradeMenu"
 
 
 func _ready() -> void:
 	super()
 	_close.position.x = size.x - 46
+	_jobs = _button("Jobs", Rect2(18, 14, 70, 30))
+	_jobs.hide()
+	_jobs.pressed.connect(_open_jobs)
+	shipment.dismissed.connect(dismissed.emit)
+	shipment.visibility_changed.connect(queue_redraw)
 	_modes[0] = _button("Value", Rect2(24, 181, 104, 36))
 	_menu.get_node("Rows/Value").pressed.connect(_choose.bind(0))
 	_menu.get_node("Rows/Examine").pressed.connect(_choose.bind(-1))
@@ -39,6 +47,19 @@ func _ready() -> void:
 		x += 45
 	for n: int in _modes:
 		_modes[n].pressed.connect(_set_amount.bind(n))
+
+
+func set_shipment(job: Dictionary) -> void:
+	shipment.configure(job, _pack)
+	_jobs.show()
+	queue_redraw()
+
+
+func _open_jobs() -> void:
+	if _pending:
+		return
+	_menu.hide()
+	shipment.show()
 
 
 func configure(market: Dictionary, pack: Pack) -> void:
@@ -56,6 +77,8 @@ func configure(market: Dictionary, pack: Pack) -> void:
 		var b := _button("buy_" + key, rect)
 		b.gui_input.connect(_stock_input.bind(key))
 		_icons[key] = b
+	# The job page sits above the trade buttons that were just created.
+	move_child(shipment, -1)
 
 
 func update_stock(stock: Dictionary) -> void:
@@ -73,6 +96,7 @@ func open() -> bool:
 
 
 func close() -> void:
+	shipment.hide()
 	_menu.hide()
 	_pack.set_trading(false)
 	hide()
@@ -109,6 +133,8 @@ func _pack_hover(slot: int) -> void:
 
 
 func _pack_click(point: Vector2, slot: int, options: bool) -> void:
+	if not visible or shipment.visible:
+		return
 	var key: String = Cargo.ITEMS.find_key(_pack.cargo.item_at(slot))
 	if options:
 		_options(point, key, slot)
@@ -183,7 +209,11 @@ func _hint(key: String, slot: int) -> String:
 
 
 func _draw() -> void:
+	if shipment.visible:
+		return
 	_draw_frame()
+	if _jobs.visible:
+		_tab(_jobs, "Jobs", shipment._state != "delivered")
 	draw_string(FONT, Vector2(0, 39), Shop.TITLE, HORIZONTAL_ALIGNMENT_CENTER, size.x, 32, GOLD)
 	var field := Rect2(10, 49, size.x - 20, size.y - 113)
 	draw_rect(field, INK)

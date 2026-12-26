@@ -50,7 +50,16 @@ func _run() -> void:
 	m._process(0.25)
 	_check(not map.sprinting() and m._animation.current_animation == "RESET", "Stop sprinting")
 
-	# Every landmark must be reachable from the other three at maximum zoom.
+	# The depot, shop and distant landmarks almost line up west of town.
+	for start_point: Vector2 in [Vector2(-53, -34), Vector2(121, 105), Vector2(-100, -168)]:
+		m._restore_position({"x": start_point.x, "z": start_point.y, "yaw": 0.0})
+		for scale_index in Map.SCALES.size():
+			map._zoom = scale_index
+			map._process(0)
+			for id: int in map._pins:
+				_check(map._pin_at(map._pins[id]) == id, "Every pin has a unique click target")
+
+	# Every landmark must be reachable from every other at maximum zoom.
 	map._zoom = Map.SCALES.size() - 1
 	for i in map._sites.size():
 		var begin: Vector2 = map._sites[i].entrance
@@ -71,7 +80,10 @@ func _run() -> void:
 			for point in m._route:
 				length += point.distance_to(pos)
 				pos = point
-			_check(length / Moon.SPEED >= 15.0 and length / Moon.SPEED <= 30.0, "Landmark spacing")
+			if i < 4 and j < 4:
+				_check(length / Moon.SPEED >= 15.0 and length / Moon.SPEED <= 30.0, "Original landmark spacing")
+			elif 0 in [i, j]:
+				_check(length / Moon.SPEED < 7.0, "Depot and shop share a short path")
 	_check(m._veins.size() == 10, "Ten mineral deposits")
 	for rock in m._veins.values():
 		var center := map._point(rock)

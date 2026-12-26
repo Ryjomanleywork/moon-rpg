@@ -2,23 +2,43 @@
 
 A low-poly space RPG prototype in Godot 4.7.2.
 
-![Sprinting past lunar ore and meteoric iron with the refinery selected on the minimap](docs/crater-mine.png)
+## Step 1.9 · Cargo Depot and Relay repairs
+
+![HOOT & PYLE'S and the Cargo Depot on either side of the communications relay](docs/outpost.png)
+
+Follow the trail lights through the broken ridges to the western settlement. Look for the communications dish above the cargo stacks between the two buildings.
+
+### Personal storage
+
+Click the blue **Cargo Depot** sign or entrance, then the lit yellow hatch inside. Choose **1**, **5**, **10** or **All**. Click a Space Pack slot to deposit from that stack, or click a [storage row](docs/depot.png) to withdraw. Right-click or Control-click to choose a quantity for one transfer.
+
+Each pilot has a private locker for ore, bars and spare Impact Alloy pickaxes. Each withdrawn pickaxe needs a free pack slot. Your equipped tool and starter pickaxe stay with you.
+
+### HOOT's first job
+
+1. Visit HOOT next door. Choose **Jobs** and accept [Relay repairs](docs/relay-repairs.png).
+2. Carry **4 lunar bars** and **2 meteoric iron bars**. The tracker counts bars in both Space Pack bays. Withdraw any bars you need from storage.
+3. Return to HOOT, open **Jobs** and click **Deliver bars** to hand over the shipment for **125 credits**. Each pilot can earn this reward once.
+
+The server saves locker contents and job progress separately for each pilot. HOOT's shop stock remains shared.
 
 ## Step 1.8 · Crater mine, minimap and sprint
 
-The landing region spans **234 × 288 world units**. Crossing it takes about 78 seconds east to west or 96 seconds north to south on foot. The main stops are a 15–29 second walk apart. Follow the trails around the central basin or cut across open ground.
+![Sprinting past lunar ore and meteoric iron with the refinery selected on the minimap](docs/crater-mine.png)
+
+The landing region spans **234 × 288 world units**. Crossing it takes about 78 seconds east to west or 96 seconds north to south on foot. Allow 15–29 seconds to walk between the main stops on the mining and crafting route. The shop and depot are a short walk apart. Follow the trails around the central basin or cut across open ground.
 
 | Control | Action |
 | --- | --- |
 | Click the minimap | Walk to the selected ground. A dashed line shows the route. |
-| Click a landmark icon | Head for the mine, shop entrance, refinery entrance or workbench. Icons on the rim point toward distant stops. |
+| Click a landmark icon | Head for the mine, shop, depot, refinery or workbench. Icons on the rim point toward distant stops. |
 | Click the compass | Turn the camera back to north. The map follows the camera as it rotates. |
 | + / − or scroll over the map | Change map scale independently of the camera. |
 | Click **Sprint** or hold **Shift** | Double movement speed on foot or along a clicked route. Gold means active. Sprint is unlimited for this playtest. |
 
 The white dot marks your position. A second pilot appears in mint green. The five blue deposits give lunar ore and the five rust-red deposits give meteoric iron at Mining level 2. Grey dots indicate empty rocks. Each rock has its own hidden yield and refill timer shared across pilots.
 
-![Trails around the basin joining the shop in the west, refinery in the northeast, workbench in the east and crater mine in the south](docs/lunar-trails.png)
+![Trails around the basin joining the western settlement, refinery in the northeast, workbench in the east and crater mine in the south](docs/lunar-trails.png)
 
 ## Step 1.7.1 · Trade
 

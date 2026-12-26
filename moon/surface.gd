@@ -22,6 +22,8 @@ const BASINS: Array[Vector3] = [
 const TRAILS := [
 	[Vector2(0.5, -1), Vector2(-0.7, -6), Vector2(1.7, -13.3), Vector2(-4, -18.8),
 		Vector2(-11, -21.6), Vector2(-17.3, -27.2), Vector2(-26.8, -29), Vector2(-31.5, -27.3), Vector2(-38, -30.4)],
+	[Vector2(-26.8, -29), Vector2(-24.2, -31.1), Vector2(-24.5, -33.5)],
+	[Vector2(-24.2, -31.1), Vector2(-29.7, -31.6), Vector2(-34.5, -30), Vector2(-38, -30.4)],
 	[Vector2(-17.3, -27.2), Vector2(-18.5, -34.3), Vector2(-16, -40.5), Vector2(-16.6, -47),
 		Vector2(-7, -55), Vector2(2.3, -54.6), Vector2(12, -59.6), Vector2(23, -58), Vector2(32, -63),
 		Vector2(34.1, -70.6)],
@@ -31,7 +33,7 @@ const TRAILS := [
 		Vector2(32, -19.9), Vector2(39, -19.5), Vector2(43, -21.5)],
 	[Vector2(-5, -2.8), Vector2(0.3, -2), Vector2(3.5, -3.1)],
 ]
-const PADS := [Rect2(25, -84, 18, 15), Rect2(-44, -41, 12, 13), Rect2(43.5, -26.2, 9, 9)]
+const PADS := [Rect2(25, -84, 18, 15), Rect2(-44, -41, 12, 13), Rect2(-29.6, -43, 10.2, 11.8), Rect2(43.5, -26.2, 9, 9)]
 const RINGS: Array[float] = [0.27, 0.53, 0.74, 0.92, 1.04, 1.16, 1.38]
 const PROFILE: Array[float] = [-0.145, -0.139, -0.112, 0.009, 0.102, 0.103, 0.061, 0.0]
 

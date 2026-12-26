@@ -60,3 +60,12 @@ func _draw_frame() -> void:
 	var center := _close.get_rect().get_center()
 	draw_line(center - Vector2(6, 6), center + Vector2(6, 6), color, 3)
 	draw_line(center - Vector2(6, -6), center + Vector2(6, -6), color, 3)
+
+
+func _tab(b: Button, caption: String, active := false) -> void:
+	var rect := b.get_rect()
+	draw_rect(rect.grow(2), INK)
+	draw_rect(rect, GOLD if b.is_hovered() else Color("e6a358") if active else EDGE)
+	draw_rect(rect.grow(-2), Color("803f2b") if active else Color("304155"))
+	draw_string(FONT, rect.position + Vector2(0, rect.size.y * 0.5 + 7), caption, HORIZONTAL_ALIGNMENT_CENTER,
+			rect.size.x, 22, TEXT if active else GOLD)

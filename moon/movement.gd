@@ -12,6 +12,8 @@ const SkillHUD := preload("res://moon/mining_hud.gd")
 const RockNavigation := preload("res://moon/rock_navigation.gd")
 const Refinery := preload("res://moon/refinery/refinery.gd")
 const Workbench := preload("res://moon/workbench.gd")
+const Depot := preload("res://moon/depot/depot.gd")
+const StoragePanel := preload("res://moon/depot/storage_panel.gd")
 const Shop := preload("res://moon/shop/shop.gd")
 const TradePanel := preload("res://moon/shop/trade_panel.gd")
 const RefinePanel := preload("res://moon/refinery/refine_panel.gd")
@@ -71,6 +73,8 @@ var _swing_speed := 1.0
 @onready var _message: Label = $InspectionText
 @onready var _message_timer: Timer = $InspectionText/Timer
 @onready var _workbench: Workbench = $Workbench
+@onready var _depot: Depot = $Depot
+@onready var _storage: StoragePanel = $StoragePanel
 @onready var _shop: Shop = $TradingPost
 @onready var _trade: TradePanel = $TradePanel
 @onready var _refinery: Refinery = $Refinery
@@ -85,6 +89,7 @@ func _ready() -> void:
 	# Pick the visible surface of each rock instead of the ground behind it.
 	var faces: PackedVector3Array = $Surface.mesh.get_faces()
 	faces.append_array(_refinery.deck_faces())
+	faces.append_array(_depot.deck_faces())
 	faces.append_array(_shop.deck_faces())
 	_ground.create_from_faces(faces)
 	$Surface.scatter_debris(_ground)
@@ -99,7 +104,10 @@ func _ready() -> void:
 				for i in rock_faces.size() / 3:
 					_interactive_faces[first_face + i] = child
 			faces.append_array(rock_faces)
+	$Outpost.build(_ground, _navigation)
+	faces.append_array($Outpost.mesh.get_faces())
 	_refinery.add_barriers(_navigation)
+	_depot.add_barriers(_navigation)
 	_shop.add_barriers(_navigation)
 	_navigation.add_barrier(_workbench.bounds())
 	_workbench_first_face = faces.size() / 3
@@ -116,6 +124,11 @@ func _ready() -> void:
 	_panel.stopped.connect(_stop_batch)
 	_fabrication.craft_requested.connect(_craft)
 	_fabrication.dismissed.connect(_cancel_route)
+	_storage.setup(_pack)
+	_storage.requested.connect(_request_storage)
+	_storage.message.connect(_show_message)
+	_storage.dismissed.connect(_cancel_route)
+	_trade.shipment.requested.connect(_request_shipment)
 	_trade.requested.connect(_request_trade)
 	_trade.message.connect(_show_message)
 	_trade.examined.connect(_describe_item)
@@ -177,6 +190,7 @@ func _connection_notice(reason: String) -> void:
 	_mining_hud.clear()
 	_refining_hud.clear()
 	_fabrication_hud.clear()
+	$JobTracker.hide()
 	_pack.hide()
 	_minimap.hide()
 	_player.hide()
@@ -202,13 +216,20 @@ func _restore_position(state: Dictionary) -> void:
 
 func _update_buildings() -> void:
 	_refinery.update_view(_player.position, _rig.camera.global_position)
+	_depot.update_view(_player.position, _rig.camera.global_position)
 	_shop.update_view(_player.position, _rig.camera.global_position)
 
 
 func _on_message(data: Dictionary) -> void:
 	var pickup: bool = data.type in ["strike", "taken", "bar", "crafted"] or (data.type == "traded" and data.side == "buy")
+	if data.has("storage"):
+		_storage.sync(data.storage)
+	if data.type == "stored" and data.side == "withdraw":
+		pickup = true
 	if data.has("market"):
 		_trade.configure(data.market, _pack)
+	if data.has("shipment"):
+		_trade.set_shipment(data.shipment)
 	if data.has("credits"):
 		_pack.set_credits(int(data.credits))
 	if data.has("stock"):
@@ -248,6 +269,7 @@ func _on_message(data: Dictionary) -> void:
 			_message.hide()
 			_player.show()
 			_pack.show()
+			_trade.shipment.refresh()
 			_minimap.show()
 			_rig.set_process_unhandled_input(true)
 			set_process_unhandled_input(true)
@@ -255,6 +277,30 @@ func _on_message(data: Dictionary) -> void:
 		"correct":
 			_cancel_route()
 			_restore_position(data)
+		"shipment":
+			if data.shipment.status == "delivered":
+				_show_message("Shipment delivered. HOOT paid %d credits." % data.shipment.reward)
+			else:
+				_show_message("Job accepted. Take the bars to HOOT.")
+		"shipment_denied":
+			if data.reason == "distance":
+				_cancel_route()
+				_show_message("Return to HOOT's counter.")
+			elif data.reason == "materials":
+				_show_message("Bring the required bars in your Space Pack.")
+			else:
+				_show_message("Check the latest shipment status.")
+		"stored":
+			var verb := "Deposited" if data.side == "deposit" else "Withdrew"
+			_show_message("%s %d × %s." % [verb, data.amount, Cargo.ITEMS[data.item]])
+		"storage_denied":
+			_storage.finish()
+			match data.reason:
+				"distance":
+					_cancel_route()
+					_show_message("Return to the cargo depot.")
+				"full": _show_message("Make room in your Space Pack or withdraw fewer tools.")
+				_: _show_message("That cargo is no longer available.")
 		"traded":
 			_trade.finish()
 			var verb := "Bought" if data.side == "buy" else "Sold"
@@ -299,7 +345,7 @@ func _on_message(data: Dictionary) -> void:
 		"bar":
 			_confirm_bar(data)
 		"refine_stopped":
-			if _desk and _desk not in [Workbench.ID, Shop.ID]:
+			if _desk and _desk not in [Workbench.ID, Shop.ID, Depot.ID]:
 				_finish_batch()
 				match data.reason:
 					"ore": _show_message("You need two pieces of ore for another bar.")
@@ -432,6 +478,8 @@ func _walk_to(point: Vector2, goal: Vector2) -> void:
 
 
 func _desk_position(desk: int) -> Vector2:
+	if desk == Depot.ID:
+		return _depot.stand(_session.pilot_id if _session else 0)
 	if desk == Shop.ID:
 		return _shop.stand(_session.pilot_id if _session else 0)
 	return _workbench.stand() if desk == Workbench.ID else _refinery.desk_position(desk)
@@ -443,6 +491,18 @@ func _use_desk(point: Vector2, desk: int) -> void:
 		if not _route.is_empty():
 			_desk = desk
 	_marker.flash(point, ClickMarker.Kind.INTERACT)
+
+
+func _request_shipment(action: String) -> void:
+	if _session and _desk == Shop.ID and _route.is_empty():
+		_session.send_position()
+		_session.send({"type": "shipment", "action": action})
+
+
+func _request_storage(side: String, key: String, amount: int, slot: int) -> void:
+	if _session and _desk == Depot.ID and _route.is_empty():
+		_session.send_position()
+		_session.send({"type": "storage", "side": side, "item": key, "amount": amount, "slot": slot})
 
 
 func _request_trade(side: String, item: String, amount: int, slot: int) -> void:
@@ -498,7 +558,7 @@ func _stop_batch() -> void:
 func _finish_batch() -> void:
 	if _animation.assigned_animation == &"console/Refine":
 		_animation.play(&"RESET", 0.14, 0.0)
-	if _desk and _desk not in [Workbench.ID, Shop.ID]:
+	if _desk and _desk not in [Workbench.ID, Shop.ID, Depot.ID]:
 		_panel.show_recipes(_refining_hud.level)
 
 
@@ -647,6 +707,7 @@ func _open_ore_options(point: Vector2, slot: int) -> void:
 
 
 func _refresh_ore_count() -> void:
+	_trade.shipment.refresh()
 	if _trade.visible:
 		_trade.refresh()
 	if _fabrication.visible:
@@ -806,6 +867,7 @@ func _pick(point: Vector2) -> Dictionary:
 	var origin := to_local(camera.project_ray_origin(point))
 	var ray := global_basis.inverse() * camera.project_ray_normal(point)
 	var hit := _refinery.pick(origin, ray, _click_mesh.intersect_ray(origin, ray))
+	hit = _depot.pick(origin, ray, hit)
 	hit = _shop.pick(origin, ray, hit)
 	if not hit.is_empty() and hit.face_index >= _workbench_first_face:
 		hit["desk"] = Workbench.ID
@@ -820,6 +882,8 @@ func _cancel_route() -> void:
 		_stop_batch()
 		_panel.close()
 		_fabrication.hide()
+		if _storage.visible:
+			_storage.close()
 		if _trade.visible:
 			_trade.close()
 		_refining_hud.finish()
@@ -879,7 +943,7 @@ func _process(delta: float) -> void:
 	_update_walk(moving, sprinting)
 	var yaw := rotate_toward(_player.rotation.y, _facing, TURN_RATE * delta)
 	_player.rotation.y = wrapf(yaw, -PI, PI)
-	if at_desk and not moving and not _panel.visible and not _fabrication.visible and not _trade.visible \
+	if at_desk and not moving and not _panel.visible and not _fabrication.visible and not _trade.visible and not _storage.visible \
 			and is_zero_approx(angle_difference(yaw, _facing)):
 		if _desk == Shop.ID:
 			if _trade.open():
@@ -888,6 +952,10 @@ func _process(delta: float) -> void:
 			else:
 				_cancel_route()
 				_show_message("HOOT is offline.")
+		elif _desk == Depot.ID:
+			_ore_menu.hide()
+			_menu.hide()
+			_storage.open()
 		elif _desk == Workbench.ID:
 			_begin_skill(_fabrication_hud)
 			_fabrication.open(_mining_hud.level)

@@ -8,6 +8,7 @@ signal examine_requested(point: Vector2, description: String)
 
 const Boulder := preload("res://moon/boulder.gd")
 const Workbench := preload("res://moon/workbench.gd")
+const Depot := preload("res://moon/depot/depot.gd")
 const Shop := preload("res://moon/shop/shop.gd")
 
 var _click: Vector2
@@ -54,6 +55,9 @@ func open_desk(point: Vector2, goal: Vector2, desk: int) -> void:
 	$Rows/Mine.disabled = false
 	$Rows/Examine.show()
 	$Rows/Examine.text = "Examine workbench" if desk == Workbench.ID else "Examine furnace"
+	if desk == Depot.ID:
+		$Rows/Mine.text = "Open storage"
+		$Rows/Examine.text = "Examine lockers"
 	if desk == Shop.ID:
 		$Rows/Mine.text = "Trade"
 		$Rows/Examine.text = "Examine " + Shop.MERCHANT
@@ -80,6 +84,9 @@ func _mine() -> void:
 
 func _examine() -> void:
 	hide()
+	if _desk == Depot.ID:
+		examine_requested.emit(_click, "Personal lockers for ore, bars and spare tools.")
+		return
 	if _desk == Shop.ID:
 		examine_requested.emit(_click, "HOOT buys and sells ore, refined bars and Impact Alloy pickaxes.")
 		return
